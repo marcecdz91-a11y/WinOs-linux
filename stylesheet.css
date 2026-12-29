@@ -1,0 +1,101 @@
+/*
+ * WinOs-linux — Base de diseño Liquid Glass para GNOME Shell (motor St)
+ *
+ * Nota técnica sobre St (GNOME Shell):
+ * El motor CSS de St no evalúa var(--...) ni backdrop-filter en tiempo de ejecución.
+ * Las variables base de la paleta Liquid Glass se documentan aquí como referencia
+ * de diseño y se materializan directamente en clases St válidas para evitar
+ * advertencias en journalctl.
+ *
+ * Variables base Liquid Glass (referencia de tokens):
+ *   --winos-glass-bg:             rgba(22, 27, 38, 0.62)
+ *   --winos-glass-bg-hover:       rgba(36, 44, 62, 0.74)
+ *   --winos-glass-bg-active:      rgba(48, 60, 84, 0.82)
+ *   --winos-glass-border:         rgba(255, 255, 255, 0.22)
+ *   --winos-glass-border-strong:  rgba(255, 255, 255, 0.36)
+ *   --winos-glass-highlight:      rgba(255, 255, 255, 0.12)
+ *   --winos-glass-shadow:         rgba(0, 0, 0, 0.32)
+ *   --winos-text-primary:         rgba(246, 249, 255, 0.96)
+ *   --winos-text-secondary:       rgba(210, 222, 240, 0.78)
+ *   --winos-accent-ice:           rgba(122, 206, 255, 0.95)
+ *   --winos-accent-aurora:        rgba(126, 232, 200, 0.95)
+ *   --winos-accent-graphite:      rgba(205, 214, 228, 0.92)
+ *   --winos-radius-pill:          999px
+ *   --winos-radius-surface:       16px
+ *   --winos-transition-fast:      150ms
+ */
+
+.winos-glass-surface {
+    background-color: rgba(22, 27, 38, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px 0 rgba(0, 0, 0, 0.32);
+    color: rgba(246, 249, 255, 0.96);
+    transition-duration: 150ms;
+}
+
+.winos-glass-pill {
+    background-color: rgba(22, 27, 38, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.24);
+    color: rgba(246, 249, 255, 0.96);
+    transition-duration: 150ms;
+}
+
+/* Indicador mínimo de verificación en la barra superior (Fase 0) */
+.winos-indicator-button {
+    padding: 0 4px;
+}
+
+.winos-indicator-pill {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+    padding: 2px 10px;
+    spacing: 6px;
+    margin: 3px 0;
+    transition-duration: 150ms;
+}
+
+.winos-indicator-button:hover .winos-indicator-pill,
+.winos-indicator-button:active .winos-indicator-pill,
+.winos-indicator-button:checked .winos-indicator-pill {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.36);
+}
+
+.winos-indicator-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background-color: rgba(122, 206, 255, 0.95);
+    box-shadow: 0 0 6px 0 rgba(122, 206, 255, 0.65);
+}
+
+.winos-indicator-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(246, 249, 255, 0.96);
+}
+
+/* Variantes de acento Liquid Glass */
+.winos-accent-auto .winos-indicator-dot {
+    background-color: -st-accent-color;
+    box-shadow: none;
+}
+
+.winos-accent-ice .winos-indicator-dot {
+    background-color: rgba(122, 206, 255, 0.95);
+    box-shadow: 0 0 6px 0 rgba(122, 206, 255, 0.65);
+}
+
+.winos-accent-aurora .winos-indicator-dot {
+    background-color: rgba(126, 232, 200, 0.95);
+    box-shadow: 0 0 6px 0 rgba(126, 232, 200, 0.65);
+}
+
+.winos-accent-graphite .winos-indicator-dot {
+    background-color: rgba(205, 214, 228, 0.92);
+    box-shadow: 0 0 5px 0 rgba(205, 214, 228, 0.45);
+}

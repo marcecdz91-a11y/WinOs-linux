@@ -1,0 +1,23 @@
+# Artefactos de compilación, pruebas y capturas temporales
+build/
+
+# Esquemas compilados localmente y traducciones binarias
+schemas/gschemas.compiled
+po/*.mo
+
+# Paquetes y temporales
+*.tar.gz
+*.tgz
+*.zip
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Archivos del sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

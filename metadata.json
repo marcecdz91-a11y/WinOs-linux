@@ -1,0 +1,12 @@
+{
+  "uuid": "winos-linux@marcecdz91-a11y.github.io",
+  "name": "WinOs-linux",
+  "description": "Extensión todo-en-uno para GNOME Shell inspirada en WinOs: estética Liquid Glass translúcida, barra superior, Dock flotante, Dynamic Island y widgets compactos. En español y sin telemetría.",
+  "shell-version": [
+    "50"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.winos-linux",
+  "gettext-domain": "winos-linux",
+  "url": "https://github.com/marcecdz91-a11y/WinOs-linux",
+  "version-name": "0.1.0"
+}

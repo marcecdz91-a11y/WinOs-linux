@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="winos-linux">
+  <schema id="org.gnome.shell.extensions.winos-linux" path="/org/gnome/shell/extensions/winos-linux/">
+
+    <!-- General -->
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Mostrar indicador en la barra superior</summary>
+      <description>Muestra un indicador compacto de WinOs-linux en la barra superior de GNOME Shell para acceder rápido a las preferencias y confirmar la carga de la extensión.</description>
+    </key>
+
+    <key name="reduce-motion" type="b">
+      <default>false</default>
+      <summary>Reducir animaciones</summary>
+      <description>Disminuye la duración y amplitud de las transiciones visuales de la extensión.</description>
+    </key>
+
+    <key name="debug-logging" type="b">
+      <default>false</default>
+      <summary>Registro de depuración local</summary>
+      <description>Emite mensajes de diagnóstico locales en journalctl sin enviar datos al exterior.</description>
+    </key>
+
+    <!-- Dock -->
+    <key name="dock-enabled" type="b">
+      <default>true</default>
+      <summary>Activar Dock flotante</summary>
+      <description>Habilita el módulo del Dock flotante estilo Liquid Glass cuando esté disponible.</description>
+    </key>
+
+    <key name="dock-position" type="s">
+      <choices>
+        <choice value="bottom"/>
+        <choice value="left"/>
+        <choice value="right"/>
+      </choices>
+      <default>'bottom'</default>
+      <summary>Posición del Dock</summary>
+      <description>Borde de la pantalla donde se ubicará el Dock flotante.</description>
+    </key>
+
+    <key name="dock-icon-size" type="i">
+      <range min="24" max="72"/>
+      <default>48</default>
+      <summary>Tamaño de iconos del Dock</summary>
+      <description>Tamaño base en píxeles de los iconos dentro del Dock flotante.</description>
+    </key>
+
+    <key name="dock-autohide" type="b">
+      <default>false</default>
+      <summary>Ocultación inteligente del Dock</summary>
+      <description>Oculta el Dock automáticamente cuando una ventana ocupa su espacio.</description>
+    </key>
+
+    <!-- Barra superior -->
+    <key name="topbar-enabled" type="b">
+      <default>true</default>
+      <summary>Activar estética Liquid Glass en la barra superior</summary>
+      <description>Aplica el estilo translúcido de WinOs-linux sobre la barra superior de GNOME Shell.</description>
+    </key>
+
+    <key name="topbar-floating" type="b">
+      <default>true</default>
+      <summary>Barra superior flotante</summary>
+      <description>Añade márgenes y esquinas redondeadas a la barra superior.</description>
+    </key>
+
+    <key name="topbar-height" type="i">
+      <range min="24" max="48"/>
+      <default>32</default>
+      <summary>Altura de la barra superior</summary>
+      <description>Altura objetivo en píxeles para la barra superior estilizada.</description>
+    </key>
+
+    <!-- Dynamic Island -->
+    <key name="island-enabled" type="b">
+      <default>true</default>
+      <summary>Activar Dynamic Island</summary>
+      <description>Habilita el módulo compacto Dynamic Island para estado multimedia y avisos.</description>
+    </key>
+
+    <key name="island-show-media" type="b">
+      <default>true</default>
+      <summary>Mostrar controles multimedia</summary>
+      <description>Permite visualizar y controlar la reproducción activa en Dynamic Island.</description>
+    </key>
+
+    <key name="island-show-notifications" type="b">
+      <default>true</default>
+      <summary>Mostrar avisos compactos</summary>
+      <description>Muestra notificaciones breves dentro de Dynamic Island.</description>
+    </key>
+
+    <!-- Widgets -->
+    <key name="widgets-enabled" type="b">
+      <default>true</default>
+      <summary>Activar widgets compactos</summary>
+      <description>Habilita el sistema de widgets compactos translúcidos.</description>
+    </key>
+
+    <key name="widget-clock-enabled" type="b">
+      <default>true</default>
+      <summary>Widget de reloj y fecha</summary>
+      <description>Muestra un widget compacto de reloj y calendario.</description>
+    </key>
+
+    <key name="widget-system-enabled" type="b">
+      <default>false</default>
+      <summary>Widget de sistema</summary>
+      <description>Muestra métricas locales básicas de CPU y memoria RAM.</description>
+    </key>
+
+    <!-- Apariencia (Liquid Glass) -->
+    <key name="glass-opacity" type="i">
+      <range min="15" max="95"/>
+      <default>65</default>
+      <summary>Opacidad del cristal</summary>
+      <description>Porcentaje de opacidad base de las superficies Liquid Glass.</description>
+    </key>
+
+    <key name="glass-blur-strength" type="i">
+      <range min="0" max="40"/>
+      <default>18</default>
+      <summary>Intensidad del desenfoque</summary>
+      <description>Radio objetivo de desenfoque para efectos translúcidos compatibles.</description>
+    </key>
+
+    <key name="glass-border-radius" type="i">
+      <range min="0" max="32"/>
+      <default>16</default>
+      <summary>Radio de esquinas</summary>
+      <description>Radio en píxeles aplicado a cápsulas, paneles y widgets Liquid Glass.</description>
+    </key>
+
+    <key name="glass-accent-style" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="ice"/>
+        <choice value="aurora"/>
+        <choice value="graphite"/>
+      </choices>
+      <default>'ice'</default>
+      <summary>Paleta de acento Liquid Glass</summary>
+      <description>Define el tinte principal de acento para bordes, puntos de estado y resaltados.</description>
+    </key>
+
+  </schema>
+</schemalist>
