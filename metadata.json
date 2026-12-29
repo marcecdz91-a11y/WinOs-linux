@@ -8,5 +8,5 @@
   "settings-schema": "org.gnome.shell.extensions.winos-linux",
   "gettext-domain": "winos-linux",
   "url": "https://github.com/marcecdz91-a11y/WinOs-linux",
-  "version-name": "0.1.0"
+  "version-name": "0.2.0"
 }

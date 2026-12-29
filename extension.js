@@ -1,133 +1,110 @@
-import Clutter from 'gi://Clutter';
-import GObject from 'gi://GObject';
-import St from 'gi://St';
-
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-const ACCENT_CLASSES = [
-    'winos-accent-auto',
-    'winos-accent-ice',
-    'winos-accent-aurora',
-    'winos-accent-graphite',
-];
+import {WinOsDock} from './src/modules/dock.js';
+import {WinOsTopBar} from './src/modules/topBar.js';
+import {UbuntuDockCompat} from './src/modules/ubuntuDockCompat.js';
 
-const WinOsIndicator = GObject.registerClass(
-class WinOsIndicator extends PanelMenu.Button {
-    _init(extension) {
-        super._init(0.5, 'WinOs-linux');
+const TOPBAR_KEYS = new Set([
+    'show-indicator',
+    'topbar-enabled',
+    'topbar-floating',
+    'topbar-height',
+    'topbar-opacity',
+    'topbar-show-app-title',
+    'glass-accent-style',
+    'glass-style-mode',
+    'glass-live-blur',
+    'glass-blur-strength',
+    'glass-rim-enabled',
+    'dock-enabled',
+]);
 
-        this._extension = extension;
-        this.add_style_class_name('winos-indicator-button');
+const DOCK_KEYS = new Set([
+    'dock-enabled',
+    'dock-position',
+    'dock-icon-size',
+    'dock-max-scale',
+    'dock-bottom-margin',
+    'dock-hide-mode',
+    'dock-autohide',
+    'dock-show-start',
+    'dock-start-action',
+    'dock-show-apps-button',
+    'dock-show-trash',
+    'reduce-motion',
+    'glass-style-mode',
+    'glass-live-blur',
+    'glass-blur-strength',
+    'glass-opacity',
+    'glass-border-radius',
+    'glass-rim-enabled',
+]);
 
-        this._pill = new St.BoxLayout({
-            style_class: 'winos-indicator-pill',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-
-        this._dot = new St.Widget({
-            style_class: 'winos-indicator-dot',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-
-        this._label = new St.Label({
-            text: 'WinOs',
-            style_class: 'winos-indicator-label',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-
-        this._pill.add_child(this._dot);
-        this._pill.add_child(this._label);
-        this.add_child(this._pill);
-
-        this._statusItem = new PopupMenu.PopupMenuItem(
-            'WinOs-linux · Fase 0 activa',
-            {reactive: false}
-        );
-        this.menu.addMenuItem(this._statusItem);
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        this._prefsItem = new PopupMenu.PopupMenuItem('Preferencias de WinOs-linux…');
-        this._prefsActivateId = this._prefsItem.connect('activate', () => {
-            if (this._extension)
-                this._extension.openPreferences();
-        });
-        this.menu.addMenuItem(this._prefsItem);
-    }
-
-    setAccentStyle(styleName) {
-        for (const cls of ACCENT_CLASSES)
-            this.remove_style_class_name(cls);
-
-        const targetClass = `winos-accent-${styleName}`;
-        if (ACCENT_CLASSES.includes(targetClass))
-            this.add_style_class_name(targetClass);
-        else
-            this.add_style_class_name('winos-accent-ice');
-    }
-
-    destroy() {
-        if (this._prefsItem && this._prefsActivateId) {
-            this._prefsItem.disconnect(this._prefsActivateId);
-            this._prefsActivateId = 0;
-        }
-        this._prefsItem = null;
-        this._statusItem = null;
-        this._label = null;
-        this._dot = null;
-        this._pill = null;
-        this._extension = null;
-        super.destroy();
-    }
-});
+const COMPAT_KEYS = new Set([
+    'dock-enabled',
+    'hide-ubuntu-dock',
+]);
 
 export default class WinOsLinuxExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._settingsSignalIds = [];
-        this._indicator = new WinOsIndicator(this);
+        this._settingsChangedId = 0;
 
-        Main.panel.addToStatusArea(this.uuid, this._indicator, 1, 'right');
+        const logDebug = message => this._logDebug(message);
 
-        this._syncIndicatorState();
+        this._ubuntuDockCompat = new UbuntuDockCompat(this._settings, logDebug);
+        this._topBar = new WinOsTopBar(this, this._settings, logDebug);
+        this._dock = new WinOsDock(this, this._settings, logDebug);
 
-        this._settingsSignalIds.push(
-            this._settings.connect('changed::show-indicator', () => {
-                this._syncIndicatorState();
-            }),
-            this._settings.connect('changed::glass-accent-style', () => {
-                this._syncIndicatorState();
-            })
-        );
+        this._topBar.enable();
+        this._dock.enable();
+        this._ubuntuDockCompat.sync();
 
-        this._logDebug('Extensión habilitada correctamente (Fase 0).');
+        this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
+            this._onSettingChanged(key);
+        });
+
+        this._logDebug('WinOs-linux habilitada correctamente (Fase 1).');
     }
 
     disable() {
-        this._logDebug('Deshabilitando extensión WinOs-linux.');
+        this._logDebug('Deshabilitando WinOs-linux (Fase 1).');
 
-        if (this._settings && this._settingsSignalIds) {
-            for (const signalId of this._settingsSignalIds)
-                this._settings.disconnect(signalId);
+        if (this._settings && this._settingsChangedId) {
+            this._settings.disconnect(this._settingsChangedId);
+            this._settingsChangedId = 0;
         }
-        this._settingsSignalIds = null;
 
-        if (this._indicator) {
-            this._indicator.destroy();
-            this._indicator = null;
+        if (this._dock) {
+            this._dock.destroy();
+            this._dock = null;
+        }
+
+        if (this._topBar) {
+            this._topBar.destroy();
+            this._topBar = null;
+        }
+
+        if (this._ubuntuDockCompat) {
+            this._ubuntuDockCompat.destroy();
+            this._ubuntuDockCompat = null;
         }
 
         this._settings = null;
     }
 
-    _syncIndicatorState() {
-        if (!this._indicator || !this._settings)
+    _onSettingChanged(key) {
+        if (!this._settings)
             return;
 
-        this._indicator.visible = this._settings.get_boolean('show-indicator');
-        this._indicator.setAccentStyle(this._settings.get_string('glass-accent-style'));
+        if (COMPAT_KEYS.has(key))
+            this._ubuntuDockCompat?.sync();
+
+        if (TOPBAR_KEYS.has(key))
+            this._topBar?.applySettings();
+
+        if (DOCK_KEYS.has(key))
+            this._dock?.applySettings();
     }
 
     _logDebug(message) {

@@ -185,8 +185,27 @@ $payloadFiles = @(
     'schemas/org.gnome.shell.extensions.winos-linux.gschema.xml'
 )
 
-Write-Host '[1/5] Verificando formato UTF-8 sin BOM y LF de los archivos para Linux...' -ForegroundColor Cyan
-Test-LinuxFileFormatting -ProjectRoot $projectRoot -RelativePaths $payloadFiles
+$formatCheckFiles = New-Object System.Collections.Generic.List[string]
+foreach ($item in $payloadFiles) {
+    $formatCheckFiles.Add($item)
+}
+foreach ($shFile in @('scripts/install.sh', 'scripts/uninstall.sh')) {
+    if (Test-Path -LiteralPath (Join-Path $projectRoot $shFile) -PathType Leaf) {
+        $formatCheckFiles.Add($shFile)
+    }
+}
+
+$srcDir = Join-Path $projectRoot 'src'
+if (Test-Path -LiteralPath $srcDir -PathType Container) {
+    $srcItems = Get-ChildItem -LiteralPath $srcDir -Recurse -File
+    foreach ($srcFile in $srcItems) {
+        $rel = $srcFile.FullName.Substring($projectRoot.Length + 1).Replace('\', '/')
+        $formatCheckFiles.Add($rel)
+    }
+}
+
+Write-Host '[1/5] Verificando formato UTF-8 sin BOM y LF de los archivos para Linux (incluido src/)...' -ForegroundColor Cyan
+Test-LinuxFileFormatting -ProjectRoot $projectRoot -RelativePaths $formatCheckFiles.ToArray()
 
 # Incluir directorios opcionales si existen en fases futuras
 $optionalDirs = @('src', 'locale', 'icons', 'assets')

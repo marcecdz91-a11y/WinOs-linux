@@ -6,13 +6,13 @@
     <key name="show-indicator" type="b">
       <default>true</default>
       <summary>Mostrar indicador en la barra superior</summary>
-      <description>Muestra un indicador compacto de WinOs-linux en la barra superior de GNOME Shell para acceder rápido a las preferencias y confirmar la carga de la extensión.</description>
+      <description>Muestra la cápsula compacta de WinOs-linux en la barra superior con acceso rápido a conmutadores y preferencias.</description>
     </key>
 
     <key name="reduce-motion" type="b">
       <default>false</default>
       <summary>Reducir animaciones</summary>
-      <description>Disminuye la duración y amplitud de las transiciones visuales de la extensión.</description>
+      <description>Desactiva la magnificación dinámica y reduce las transiciones visuales de la extensión.</description>
     </key>
 
     <key name="debug-logging" type="b">
@@ -25,7 +25,7 @@
     <key name="dock-enabled" type="b">
       <default>true</default>
       <summary>Activar Dock flotante</summary>
-      <description>Habilita el módulo del Dock flotante estilo Liquid Glass cuando esté disponible.</description>
+      <description>Habilita el Dock flotante estilo Liquid Glass de WinOs-linux.</description>
     </key>
 
     <key name="dock-position" type="s">
@@ -40,16 +40,87 @@
     </key>
 
     <key name="dock-icon-size" type="i">
-      <range min="24" max="72"/>
+      <range min="28" max="88"/>
       <default>48</default>
       <summary>Tamaño de iconos del Dock</summary>
-      <description>Tamaño base en píxeles de los iconos dentro del Dock flotante.</description>
+      <description>Tamaño base en píxeles de los iconos dentro del Dock flotante (48 px por defecto).</description>
+    </key>
+
+    <key name="dock-max-scale" type="d">
+      <range min="1.0" max="2.2"/>
+      <default>1.75</default>
+      <summary>Magnificación máxima del Dock</summary>
+      <description>Factor máximo de aumento al pasar el puntero sobre los iconos (1.75 por defecto; 1.0 desactiva la lupa).</description>
+    </key>
+
+    <key name="dock-bottom-margin" type="i">
+      <range min="0" max="32"/>
+      <default>8</default>
+      <summary>Margen inferior del Dock</summary>
+      <description>Separación en píxeles entre el Dock flotante y el borde inferior de la pantalla.</description>
+    </key>
+
+    <key name="dock-hide-mode" type="s">
+      <choices>
+        <choice value="always"/>
+        <choice value="autohide"/>
+        <choice value="intellihide"/>
+      </choices>
+      <default>'always'</default>
+      <summary>Modo de ocultación del Dock</summary>
+      <description>Define si el Dock permanece siempre visible reservando espacio, se oculta automáticamente o esquiva ventanas maximizadas y superpuestas.</description>
     </key>
 
     <key name="dock-autohide" type="b">
       <default>false</default>
-      <summary>Ocultación inteligente del Dock</summary>
-      <description>Oculta el Dock automáticamente cuando una ventana ocupa su espacio.</description>
+      <summary>Ocultación inteligente del Dock (compatibilidad)</summary>
+      <description>Clave heredada sincronizada con el modo de ocultación del Dock.</description>
+    </key>
+
+    <key name="dock-show-start" type="b">
+      <default>true</default>
+      <summary>Mostrar botón Inicio</summary>
+      <description>Añade el botón Inicio al extremo izquierdo del Dock flotante.</description>
+    </key>
+
+    <key name="dock-start-action" type="s">
+      <choices>
+        <choice value="launcher"/>
+        <choice value="overview-apps"/>
+      </choices>
+      <default>'launcher'</default>
+      <summary>Acción del botón Inicio</summary>
+      <description>Abre el menú rápido Liquid Glass Todas las apps o la cuadrícula de aplicaciones de GNOME.</description>
+    </key>
+
+    <key name="toggle-start-launcher" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;a']</default>
+      <summary>Atajo para abrir el menú Inicio</summary>
+      <description>Combinación de teclas para abrir o cerrar el menú Liquid Glass del botón Inicio.</description>
+    </key>
+
+    <key name="dock-show-apps-button" type="b">
+      <default>false</default>
+      <summary>Mostrar botón de Aplicaciones</summary>
+      <description>Opcional (desactivado por defecto para no duplicar el botón Inicio). Muestra el acceso directo a la cuadrícula de aplicaciones tras el separador derecho del Dock.</description>
+    </key>
+
+    <key name="dock-show-trash" type="b">
+      <default>true</default>
+      <summary>Mostrar Papelera en el Dock</summary>
+      <description>Muestra el icono interactivo de la Papelera al extremo derecho del Dock.</description>
+    </key>
+
+    <key name="hide-ubuntu-dock" type="b">
+      <default>true</default>
+      <summary>Ocultar Ubuntu Dock automáticamente</summary>
+      <description>Desactiva temporalmente el dock nativo de Ubuntu mientras el Dock de WinOs-linux esté activo, restaurándolo exactamente al desactivar o desinstalar.</description>
+    </key>
+
+    <key name="managed-disabled-docks" type="as">
+      <default>[]</default>
+      <summary>Docks nativos gestionados por WinOs-linux</summary>
+      <description>Estado interno para restaurar de forma exacta los docks nativos que WinOs-linux ocultó temporalmente.</description>
     </key>
 
     <!-- Barra superior -->
@@ -60,19 +131,32 @@
     </key>
 
     <key name="topbar-floating" type="b">
-      <default>true</default>
+      <default>false</default>
       <summary>Barra superior flotante</summary>
-      <description>Añade márgenes y esquinas redondeadas a la barra superior.</description>
+      <description>Separa la barra superior de los bordes con márgenes y esquinas redondeadas.</description>
     </key>
 
     <key name="topbar-height" type="i">
       <range min="24" max="48"/>
-      <default>32</default>
+      <default>30</default>
       <summary>Altura de la barra superior</summary>
-      <description>Altura objetivo en píxeles para la barra superior estilizada.</description>
+      <description>Altura en píxeles de la barra superior (30 px por defecto según WinOs).</description>
     </key>
 
-    <!-- Dynamic Island -->
+    <key name="topbar-opacity" type="i">
+      <range min="15" max="95"/>
+      <default>39</default>
+      <summary>Opacidad de la barra superior</summary>
+      <description>Porcentaje de opacidad superior del degradado de la barra superior (39 % por defecto).</description>
+    </key>
+
+    <key name="topbar-show-app-title" type="b">
+      <default>true</default>
+      <summary>Mostrar aplicación activa en la barra superior</summary>
+      <description>Muestra el nombre de la aplicación enfocada junto al botón de actividades con menú rápido.</description>
+    </key>
+
+    <!-- Dynamic Island (Fase 2) -->
     <key name="island-enabled" type="b">
       <default>true</default>
       <summary>Activar Dynamic Island</summary>
@@ -91,7 +175,7 @@
       <description>Muestra notificaciones breves dentro de Dynamic Island.</description>
     </key>
 
-    <!-- Widgets -->
+    <!-- Widgets (Fase 3) -->
     <key name="widgets-enabled" type="b">
       <default>true</default>
       <summary>Activar widgets compactos</summary>
@@ -111,25 +195,47 @@
     </key>
 
     <!-- Apariencia (Liquid Glass) -->
+    <key name="glass-style-mode" type="s">
+      <choices>
+        <choice value="clear"/>
+        <choice value="default"/>
+      </choices>
+      <default>'clear'</default>
+      <summary>Estilo de cristal Liquid Glass</summary>
+      <description>Elige entre Transparente (Clear, cristal ligero por defecto) o Predeterminado (mayor contraste).</description>
+    </key>
+
+    <key name="glass-live-blur" type="b">
+      <default>true</default>
+      <summary>Desenfoque en vivo</summary>
+      <description>Activa el desenfoque en vivo mediante Shell.BlurEffect con respaldo estable automático.</description>
+    </key>
+
+    <key name="glass-rim-enabled" type="b">
+      <default>true</default>
+      <summary>Borde especular Liquid Glass</summary>
+      <description>Dibuja el borde direccional luminoso en los contornos superior e inferior de las superficies de cristal.</description>
+    </key>
+
     <key name="glass-opacity" type="i">
       <range min="15" max="95"/>
       <default>65</default>
       <summary>Opacidad del cristal</summary>
-      <description>Porcentaje de opacidad base de las superficies Liquid Glass.</description>
+      <description>Porcentaje de opacidad base de las superficies Liquid Glass (65 % equivale al balance nativo de WinOs).</description>
     </key>
 
     <key name="glass-blur-strength" type="i">
       <range min="0" max="40"/>
       <default>18</default>
       <summary>Intensidad del desenfoque</summary>
-      <description>Radio objetivo de desenfoque para efectos translúcidos compatibles.</description>
+      <description>Radio en píxeles aplicado a Shell.BlurEffect cuando el desenfoque en vivo está activado.</description>
     </key>
 
     <key name="glass-border-radius" type="i">
       <range min="0" max="32"/>
       <default>16</default>
       <summary>Radio de esquinas</summary>
-      <description>Radio en píxeles aplicado a cápsulas, paneles y widgets Liquid Glass.</description>
+      <description>Radio en píxeles aplicado a la cápsula del Dock y superficies Liquid Glass (16 px por defecto).</description>
     </key>
 
     <key name="glass-accent-style" type="s">

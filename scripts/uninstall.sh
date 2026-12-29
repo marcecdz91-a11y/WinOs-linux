@@ -2,6 +2,7 @@
 set -euo pipefail
 
 UUID="winos-linux@marcecdz91-a11y.github.io"
+SCHEMA_ID="org.gnome.shell.extensions.winos-linux"
 SCHEMA_PATH="/org/gnome/shell/extensions/winos-linux/"
 INSTALL_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 
@@ -16,6 +17,7 @@ for arg in "$@"; do
 Uso: ./scripts/uninstall.sh [--reset-settings]
 
 Deshabilita y elimina WinOs-linux de ~/.local/share/gnome-shell/extensions/
+restaurando Ubuntu Dock si fue ocultado temporalmente por la extensión,
 sin tocar archivos del sistema.
 
 Opciones:
@@ -31,8 +33,21 @@ EOF
     esac
 done
 
+MANAGED_DOCKS=""
+if [[ -d "${INSTALL_DIR}/schemas" ]] && command -v gsettings >/dev/null 2>&1; then
+    MANAGED_DOCKS="$(gsettings --schemadir "${INSTALL_DIR}/schemas" get "${SCHEMA_ID}" managed-disabled-docks 2>/dev/null || true)"
+fi
+
 if command -v gnome-extensions >/dev/null 2>&1; then
     gnome-extensions disable "${UUID}" >/dev/null 2>&1 || true
+
+    # Respaldo: si algún dock nativo quedó marcado como ocultado por WinOs-linux, restaurarlo.
+    for dock_uuid in ubuntu-dock@ubuntu.com dash-to-dock@micxgx.gmail.com; do
+        if [[ "${MANAGED_DOCKS}" == *"${dock_uuid}"* ]]; then
+            gnome-extensions enable "${dock_uuid}" >/dev/null 2>&1 || true
+            echo "Dock nativo restaurado: ${dock_uuid}"
+        fi
+    done
 fi
 
 if [[ -d "${INSTALL_DIR}" ]]; then
