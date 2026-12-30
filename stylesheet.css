@@ -28,18 +28,171 @@
     box-shadow: none;
 }
 
-.winos-topbar-app-button {
-    padding: 0 4px;
+.winos-topbar-left-strip {
+    spacing: 2px;
+    padding-left: 6px;
 }
 
-.winos-topbar-app-pill {
-    padding: 0 6px;
+.winos-topbar-right-strip {
+    spacing: 2px;
+    padding-right: 6px;
+}
+
+.winos-topbar-item-btn {
+    border-radius: 6px;
+    padding: 0 7px;
+    min-height: 24px;
+    margin: 2px 0;
+    color: rgba(255, 255, 255, 0.94);
+    transition-duration: 120ms;
+}
+
+.winos-topbar-item-btn:hover,
+.winos-topbar-item-btn:active,
+.winos-topbar-item-btn:focus {
+    background-color: rgba(255, 255, 255, 0.16);
+    box-shadow: none;
+}
+
+.winos-topbar-logo-btn {
+    padding: 0 8px;
+}
+
+.winos-topbar-app-btn {
+    padding: 0 8px;
 }
 
 .winos-topbar-app-label {
     font-size: 12.5px;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-topbar-battery-box {
+    spacing: 5px;
+}
+
+.winos-topbar-battery-pct {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.winos-topbar-icon {
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.winos-topbar-bell-badge {
+    border-radius: 999px;
+    background-color: rgba(255, 69, 58, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.30);
+}
+
+.winos-topbar-bell-badge-label {
+    font-size: 8px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 1.0);
+}
+
+.winos-topbar-clock-btn {
+    padding: 0 8px;
+}
+
+.winos-topbar-clock-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-topbar-avatar-btn {
+    padding: 0 5px;
+}
+
+.winos-topbar-avatar-photo {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+}
+
+.winos-topbar-metric-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(240, 246, 255, 0.92);
+}
+
+/* ---------- Menú en cascada Liquid Glass ---------- */
+.winos-cascade-backdrop {
+    background-color: rgba(0, 0, 0, 0.0);
+}
+
+.winos-cascade-panel {
+    padding: 6px;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-cascade-scroll {
+    padding: 0;
+}
+
+.winos-cascade-list {
+    spacing: 1px;
+}
+
+.winos-cascade-sep {
+    background-color: rgba(255, 255, 255, 0.14);
+    margin: 4px 8px;
+}
+
+.winos-cascade-header {
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(226, 234, 248, 0.72);
+    padding: 4px 10px 2px 10px;
+}
+
+.winos-cascade-item {
+    border-radius: 7px;
+    padding: 4px 10px;
+    min-height: 24px;
+    transition-duration: 100ms;
+}
+
+.winos-cascade-item:hover,
+.winos-cascade-item:focus {
+    background-color: rgba(10, 132, 255, 0.86);
+    color: rgba(255, 255, 255, 1.0);
+}
+
+.winos-cascade-item-disabled {
+    opacity: 0.45;
+}
+
+.winos-cascade-item-row {
+    spacing: 8px;
+}
+
+.winos-cascade-check {
+    min-width: 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-cascade-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: rgba(248, 250, 255, 0.96);
+}
+
+.winos-cascade-shortcut {
+    font-size: 11px;
+    font-weight: 400;
+    color: rgba(220, 228, 242, 0.64);
+    padding-left: 12px;
+}
+
+.winos-cascade-chevron {
+    color: rgba(235, 242, 252, 0.78);
+    padding-left: 6px;
 }
 
 /* ---------- Indicador WinOs en barra superior ---------- */
@@ -214,7 +367,7 @@
 
 /* ---------- Panel Inicio (Todas las apps) Liquid Glass ---------- */
 .winos-launcher-backdrop {
-    background-color: rgba(0, 0, 0, 0.12);
+    background-color: rgba(0, 0, 0, 0.0);
 }
 
 .winos-launcher-panel {
@@ -335,4 +488,596 @@
 
 .winos-launcher-footer-btn:hover {
     background-color: rgba(255, 255, 255, 0.20);
+}
+
+/* ---------- Botón Centro de Control en barra superior ---------- */
+.winos-cc-panel-button {
+    padding: 0 3px;
+}
+
+.winos-cc-panel-pill {
+    padding: 2px 5px;
+}
+
+/* ---------- Dynamic Island Liquid Glass (Fase 2) ---------- */
+.winos-island-backdrop {
+    background-color: rgba(0, 0, 0, 0.0);
+}
+
+.winos-island-stage {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-island-shell {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-island-idle-box {
+    padding: 0 8px;
+    spacing: 5px;
+}
+
+.winos-island-idle-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: rgba(122, 206, 255, 0.82);
+}
+
+.winos-island-idle-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(246, 249, 255, 0.94);
+    max-width: 148px;
+}
+
+.winos-island-toast-box {
+    padding: 8px 14px;
+    spacing: 10px;
+}
+
+.winos-island-toast-well {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+}
+
+.winos-island-toast-icon {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-island-toast-text {
+    spacing: 2px;
+}
+
+.winos-island-toast-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.98);
+}
+
+.winos-island-toast-sub {
+    font-size: 11px;
+    font-weight: 400;
+    color: rgba(230, 236, 246, 0.82);
+}
+
+.winos-island-progress-track {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    margin-top: 4px;
+}
+
+.winos-island-progress-fill {
+    background-color: rgba(255, 255, 255, 0.92);
+    border-radius: 999px;
+}
+
+.winos-island-panel-box {
+    padding: 16px;
+    spacing: 12px;
+}
+
+.winos-island-header {
+    spacing: 10px;
+}
+
+.winos-island-clock-time {
+    font-size: 24px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.99);
+}
+
+.winos-island-clock-date {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: rgba(230, 236, 246, 0.78);
+}
+
+.winos-island-battery-col {
+    spacing: 2px;
+}
+
+.winos-island-battery-pct {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(236, 242, 252, 0.86);
+}
+
+.winos-island-tools-row {
+    spacing: 8px;
+}
+
+.winos-island-mini-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition-duration: 120ms;
+}
+
+.winos-island-mini-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.winos-island-mini-icon {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-island-vol-pct {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(232, 238, 248, 0.84);
+    min-width: 34px;
+}
+
+.winos-island-chip-btn {
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    transition-duration: 120ms;
+}
+
+.winos-island-chip-btn:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+.winos-island-card {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 255, 255, 0.08);
+    background-gradient-end: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    padding: 10px 12px;
+    spacing: 8px;
+}
+
+.winos-island-media-top {
+    spacing: 10px;
+}
+
+.winos-island-media-art {
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 11px;
+}
+
+.winos-island-media-art-icon {
+    color: rgba(240, 246, 255, 0.88);
+}
+
+.winos-island-media-meta {
+    spacing: 2px;
+}
+
+.winos-island-media-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.98);
+}
+
+.winos-island-media-artist {
+    font-size: 11px;
+    font-weight: 400;
+    color: rgba(226, 234, 246, 0.78);
+}
+
+.winos-island-media-controls {
+    spacing: 4px;
+}
+
+.winos-island-media-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    transition-duration: 120ms;
+}
+
+.winos-island-media-btn:hover {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+.winos-island-media-play-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.20);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    transition-duration: 120ms;
+}
+
+.winos-island-media-play-btn:hover {
+    background-color: rgba(255, 255, 255, 0.30);
+}
+
+.winos-island-media-prog-row {
+    spacing: 8px;
+}
+
+.winos-island-media-time {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: rgba(226, 234, 246, 0.76);
+}
+
+/* ---------- Centro de Control Liquid Glass (Fase 2) ---------- */
+.winos-cc-backdrop {
+    background-color: rgba(0, 0, 0, 0.0);
+}
+
+.winos-cc-panel {
+    padding: 12px;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-cc-scroll {
+    padding: 0;
+}
+
+.winos-cc-grid {
+    spacing: 9px;
+}
+
+.winos-cc-row {
+    spacing: 9px;
+}
+
+.winos-cc-tile {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 255, 255, 0.11);
+    background-gradient-end: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 26px;
+    padding: 0 9px;
+    transition-duration: 140ms;
+}
+
+.winos-cc-tile:hover {
+    background-gradient-start: rgba(255, 255, 255, 0.18);
+    background-gradient-end: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.26);
+}
+
+.winos-cc-tile-active {
+    background-gradient-start: rgba(255, 255, 255, 0.18);
+    background-gradient-end: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.24);
+}
+
+.winos-cc-tile-white {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(248, 250, 255, 0.95);
+    background-gradient-end: rgba(235, 239, 248, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+}
+
+.winos-cc-tile-white:hover {
+    background-gradient-start: rgba(255, 255, 255, 0.98);
+    background-gradient-end: rgba(242, 245, 252, 0.94);
+}
+
+.winos-cc-tile-white .winos-cc-tile-title {
+    color: rgba(18, 20, 26, 0.96);
+}
+
+.winos-cc-tile-white .winos-cc-tile-sub {
+    color: rgba(48, 54, 66, 0.78);
+}
+
+.winos-cc-tile-inner {
+    spacing: 7px;
+}
+
+.winos-cc-tile-badge {
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.winos-cc-badge-active {
+    background-color: rgba(10, 132, 255, 0.96);
+    border-color: rgba(122, 206, 255, 0.45);
+}
+
+.winos-cc-badge-dark {
+    background-color: rgba(24, 28, 36, 0.92);
+    border-color: rgba(24, 28, 36, 0.24);
+}
+
+.winos-cc-tile-icon {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-cc-tile-text {
+    spacing: 1px;
+}
+
+.winos-cc-tile-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.97);
+}
+
+.winos-cc-tile-sub {
+    font-size: 10px;
+    font-weight: 400;
+    color: rgba(230, 238, 250, 0.78);
+}
+
+.winos-cc-card {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 255, 255, 0.10);
+    background-gradient-end: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 20px;
+    padding: 8px 12px;
+    spacing: 5px;
+}
+
+.winos-cc-card-header {
+    spacing: 6px;
+}
+
+.winos-cc-card-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.winos-cc-card-value {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(226, 234, 246, 0.78);
+}
+
+.winos-cc-slider-row {
+    spacing: 8px;
+}
+
+.winos-cc-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.10);
+    transition-duration: 120ms;
+}
+
+.winos-cc-icon-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.winos-cc-slider-icon {
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.winos-cc-slider {
+    color: rgba(255, 255, 255, 0.98);
+    -barlevel-height: 5px;
+    -barlevel-background-color: rgba(255, 255, 255, 0.20);
+    -barlevel-active-background-color: rgba(255, 255, 255, 0.95);
+    -barlevel-overdrive-color: rgba(255, 69, 58, 0.92);
+    -slider-handle-radius: 7px;
+}
+
+.winos-cc-media-card {
+    spacing: 9px;
+}
+
+.winos-cc-media-meta {
+    spacing: 1px;
+}
+
+.winos-cc-media-btns {
+    spacing: 3px;
+}
+
+.winos-cc-media-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    transition-duration: 120ms;
+}
+
+.winos-cc-media-btn:hover {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+.winos-cc-media-play-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.20);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    transition-duration: 120ms;
+}
+
+.winos-cc-media-play-btn:hover {
+    background-color: rgba(255, 255, 255, 0.30);
+}
+
+.winos-cc-footer-row {
+    spacing: 10px;
+}
+
+.winos-cc-chip-btn {
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    transition-duration: 120ms;
+}
+
+.winos-cc-chip-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.winos-cc-chip-active {
+    background-color: rgba(10, 132, 255, 0.34);
+    border-color: rgba(122, 206, 255, 0.45);
+}
+
+.winos-cc-power-row {
+    spacing: 8px;
+}
+
+.winos-cc-power-btn {
+    border-radius: 16px;
+    padding: 7px 4px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition-duration: 120ms;
+}
+
+.winos-cc-power-btn:hover {
+    background-color: rgba(255, 255, 255, 0.20);
+    border-color: rgba(255, 255, 255, 0.26);
+}
+
+.winos-cc-power-btn-inner {
+    spacing: 3px;
+}
+
+.winos-cc-power-label {
+    font-size: 10px;
+    font-weight: 500;
+    color: rgba(238, 244, 255, 0.88);
+}
+
+/* ---------- Calendario compacto Liquid Glass (Fase 2) ---------- */
+.winos-cal-backdrop {
+    background-color: rgba(0, 0, 0, 0.0);
+}
+
+.winos-cal-panel {
+    padding: 14px 14px 12px 14px;
+    spacing: 8px;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-cal-header {
+    spacing: 8px;
+}
+
+.winos-cal-nav-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition-duration: 120ms;
+}
+
+.winos-cal-nav-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.winos-cal-nav-icon {
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.winos-cal-month-label {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.98);
+}
+
+.winos-cal-weekdays {
+    padding: 2px 0;
+}
+
+.winos-cal-weekday {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(226, 234, 248, 0.64);
+}
+
+.winos-cal-days {
+    spacing: 3px;
+}
+
+.winos-cal-week-row {
+    spacing: 2px;
+}
+
+.winos-cal-day {
+    min-width: 28px;
+    min-height: 28px;
+    border-radius: 999px;
+}
+
+.winos-cal-day-today {
+    background-color: rgba(10, 132, 255, 0.96);
+    border: 1px solid rgba(122, 206, 255, 0.50);
+}
+
+.winos-cal-day-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(246, 249, 255, 0.94);
+}
+
+.winos-cal-day-label-today {
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 1.0);
+}
+
+.winos-cal-day-other .winos-cal-day-label {
+    color: rgba(220, 228, 242, 0.36);
+}
+
+.winos-cal-footer {
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    spacing: 8px;
+}
+
+.winos-cal-footer-btn {
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(246, 249, 255, 0.92);
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    transition-duration: 120ms;
+}
+
+.winos-cal-footer-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.winos-cal-footer-accent {
+    background-color: rgba(10, 132, 255, 0.34);
+    border-color: rgba(122, 206, 255, 0.45);
 }

@@ -77,7 +77,16 @@ export class FrameLoop {
         this._lastUs = 0;
         this._timeline = null;
         this._timelineSignalId = 0;
+        this._actorDestroyId = 0;
         this._timeoutId = 0;
+
+        if (this._actor && typeof this._actor.connect === 'function') {
+            this._actorDestroyId = this._actor.connect('destroy', () => {
+                this._actorDestroyId = 0;
+                this._actor = null;
+                this.stop();
+            });
+        }
     }
 
     get active() {
@@ -128,6 +137,14 @@ export class FrameLoop {
 
     destroy() {
         this.stop();
+        if (this._actor && this._actorDestroyId) {
+            try {
+                this._actor.disconnect(this._actorDestroyId);
+            } catch (_e) {
+                // El actor ya fue destruido.
+            }
+            this._actorDestroyId = 0;
+        }
         this._onFrame = null;
         this._actor = null;
     }

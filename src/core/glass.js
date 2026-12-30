@@ -250,8 +250,9 @@ export function clearLiveBlur(actor) {
 
 /**
  * Efecto GLSL de recorte con esquinas redondeadas (SDF suavizado con antialiasing)
- * para recortar el desenfoque en vivo exactamente al radio de la cápsula Liquid Glass,
- * evitando cualquier rectángulo residual por fuera de las esquinas.
+ * siguiendo exactamente la convención de Shell.GLSLEffect en GNOME Shell 50
+ * (is_replace = true, uniform sampler2D tex, cogl_tex_coord_in[0].xy, uniformes
+ * escalares float y sincronización en vfunc_paint_target).
  */
 export const RoundedCornerClipEffect = GObject.registerClass(
 class RoundedCornerClipEffect extends Shell.GLSLEffect {
@@ -260,14 +261,17 @@ class RoundedCornerClipEffect extends Shell.GLSLEffect {
         this._width = width;
         this._height = height;
         this._radius = radius;
-        this._sizeLoc = this.get_uniform_location('u_size');
+        this._widthLoc = this.get_uniform_location('u_width');
+        this._heightLoc = this.get_uniform_location('u_height');
         this._radiusLoc = this.get_uniform_location('u_radius');
-        this._applyUniforms();
+        this._applyUniforms(width, height, radius);
     }
 
     vfunc_build_pipeline() {
         const decl = `
-            uniform vec2 u_size;
+            uniform sampler2D tex;
+            uniform float u_width;
+            uniform float u_height;
             uniform float u_radius;
 
             float winos_rounded_rect_sdf(vec2 p, vec2 half_size, float r) {
@@ -276,16 +280,26 @@ class RoundedCornerClipEffect extends Shell.GLSLEffect {
             }
         `;
         const code = `
-            if (u_size.x > 1.0 && u_size.y > 1.0 && u_radius > 0.0) {
-                float r = min(u_radius, min(u_size.x, u_size.y) * 0.5);
-                vec2 pos = cogl_tex_coord0_in.st * u_size;
-                vec2 half_size = u_size * 0.5;
+            vec4 c = cogl_color_in * texture2D(tex, cogl_tex_coord_in[0].xy);
+            if (u_width > 1.0 && u_height > 1.0 && u_radius > 0.0) {
+                float r = min(u_radius, min(u_width, u_height) * 0.5);
+                vec2 pos = cogl_tex_coord_in[0].xy * vec2(u_width, u_height);
+                vec2 half_size = vec2(u_width, u_height) * 0.5;
                 float dist = winos_rounded_rect_sdf(pos - half_size, half_size, r);
                 float mask = 1.0 - smoothstep(-0.75, 0.75, dist);
-                cogl_color_out *= mask;
+                c *= mask;
             }
+            cogl_color_out = c;
         `;
-        this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, decl, code, false);
+        this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, decl, code, true);
+    }
+
+    vfunc_paint_target(node, paintContext) {
+        const actor = this.get_actor();
+        const w = this._width > 1 ? this._width : (actor ? actor.width : 0);
+        const h = this._height > 1 ? this._height : (actor ? actor.height : 0);
+        this._applyUniforms(w, h, this._radius);
+        super.vfunc_paint_target(node, paintContext);
     }
 
     setGeometry(width, height, radius) {
@@ -301,15 +315,17 @@ class RoundedCornerClipEffect extends Shell.GLSLEffect {
         this._width = w;
         this._height = h;
         this._radius = r;
-        this._applyUniforms();
+        this._applyUniforms(w, h, r);
         this.queue_repaint();
     }
 
-    _applyUniforms() {
-        if (this._sizeLoc >= 0)
-            this.set_uniform_float(this._sizeLoc, 2, [this._width, this._height]);
+    _applyUniforms(w, h, r) {
+        if (this._widthLoc >= 0)
+            this.set_uniform_float(this._widthLoc, 1, [w]);
+        if (this._heightLoc >= 0)
+            this.set_uniform_float(this._heightLoc, 1, [h]);
         if (this._radiusLoc >= 0)
-            this.set_uniform_float(this._radiusLoc, 1, [this._radius]);
+            this.set_uniform_float(this._radiusLoc, 1, [r]);
     }
 });
 
@@ -339,13 +355,13 @@ export class RoundedBlurBackdrop {
         this._cornerEffect = null;
         this._active = false;
         this._blurRadius = 18;
-        this._brightness = 0.88;
+        this._brightness = 1.0;
         this._cornerRadius = 16;
         this._bounds = null;
         this.lastError = null;
     }
 
-    configure({enabled = true, blurRadius = 18, brightness = 0.88, cornerRadius = 16}) {
+    configure({enabled = true, blurRadius = 18, brightness = 1.0, cornerRadius = 16}) {
         const safeBlur = clamp(Math.round(blurRadius), 0, 40);
         const safeBright = clamp(brightness, 0.5, 1.0);
         const safeCorner = Math.max(0, cornerRadius);
@@ -393,8 +409,18 @@ export class RoundedBlurBackdrop {
             }
 
             if (!this._cornerEffect) {
-                this._cornerEffect = new RoundedCornerClipEffect(0, 0, safeCorner);
+                this._cornerEffect = new RoundedCornerClipEffect(
+                    this._bounds?.width ?? 0,
+                    this._bounds?.height ?? 0,
+                    safeCorner
+                );
                 this.actor.add_effect_with_name(CORNER_CLIP_EFFECT_NAME, this._cornerEffect);
+            } else {
+                this._cornerEffect.setGeometry(
+                    this._bounds?.width ?? 0,
+                    this._bounds?.height ?? 0,
+                    safeCorner
+                );
             }
 
             this.lastError = null;
@@ -415,13 +441,13 @@ export class RoundedBlurBackdrop {
     syncBounds(localX, localY, width, height, screenX, screenY, cornerRadius = null) {
         const radius = cornerRadius ?? this._cornerRadius;
         this._cornerRadius = radius;
-        this._bounds = {localX, localY, width, height, screenX, screenY};
+        const w = Math.max(1, Math.round(width));
+        const h = Math.max(1, Math.round(height));
+        this._bounds = {localX, localY, width: w, height: h, screenX, screenY};
 
         if (!this._active || !this.actor || !this._inner)
             return;
 
-        const w = Math.max(1, Math.round(width));
-        const h = Math.max(1, Math.round(height));
         const pad = clamp(Math.ceil(this._blurRadius), 4, 28);
 
         this.actor.set_position(Math.round(localX), Math.round(localY));
@@ -477,7 +503,8 @@ export class RoundedBlurBackdrop {
 }
 
 /**
- * Construye el estilo CSS St compatible (sin var() ni backdrop-filter) para una superficie Liquid Glass.
+ * Construye el estilo CSS St compatible (sin var() ni backdrop-filter ni halo negro externo)
+ * para una superficie Liquid Glass cristalina.
  */
 export function buildGlassSurfaceStyle({
     variant = 'dock',
@@ -497,10 +524,9 @@ export function buildGlassSurfaceStyle({
         ? (liveBlurActive ? spec.clearBlurAlpha : spec.clearFallbackAlpha)
         : (liveBlurActive ? spec.defaultBlurAlpha : spec.defaultFallbackAlpha);
 
-    const topAlpha = clamp(baseAlpha * factor + (isClear ? 0.06 : 0.04), 0.12, 0.96);
-    const bottomAlpha = clamp(baseAlpha * factor, 0.10, 0.94);
-    const borderAlpha = rimEnabled ? 0.14 : (isClear ? 0.24 : 0.18);
-    const shadowAlpha = variant === 'menu' ? 0.34 : 0.30;
+    const topAlpha = clamp(baseAlpha * factor + (isClear ? 0.03 : 0.04), 0.06, 0.94);
+    const bottomAlpha = clamp(baseAlpha * factor, 0.05, 0.92);
+    const borderAlpha = rimEnabled ? 0.16 : (isClear ? 0.24 : 0.20);
 
     return [
         'background-gradient-direction: vertical;',
@@ -508,7 +534,7 @@ export function buildGlassSurfaceStyle({
         `background-gradient-end: ${rgba(rgb, bottomAlpha)};`,
         `border-radius: ${Math.max(0, Math.round(radius))}px;`,
         `border: 1px solid rgba(255, 255, 255, ${borderAlpha.toFixed(3)});`,
-        `box-shadow: 0 8px 26px 0 rgba(0, 0, 0, ${shadowAlpha.toFixed(3)});`,
+        'box-shadow: none;',
     ].join(' ');
 }
 
@@ -544,7 +570,8 @@ export function stylePopupMenu(menu, settings) {
     const blurRadius = settings ? settings.get_int('glass-blur-strength') : 18;
     const rimEnabled = settings ? settings.get_boolean('glass-rim-enabled') : true;
 
-    const blurActive = setLiveBlur(menu.box, liveBlurWanted, Math.min(blurRadius, 22), 0.85);
+    const isClear = styleMode !== 'default';
+    const blurActive = setLiveBlur(menu.box, liveBlurWanted, Math.min(blurRadius, 20), isClear ? 0.98 : 0.90);
     const baseStyle = buildGlassSurfaceStyle({
         variant: 'menu',
         styleMode,
@@ -554,11 +581,7 @@ export function stylePopupMenu(menu, settings) {
         rimEnabled,
     });
 
-    const softRimShadow = rimEnabled
-        ? 'inset 0 1px 0 0 rgba(255, 255, 255, 0.23), inset 0 -1px 0 0 rgba(255, 255, 255, 0.12), 0 10px 28px 0 rgba(0, 0, 0, 0.36)'
-        : '0 10px 28px 0 rgba(0, 0, 0, 0.34)';
-
     menu.box.add_style_class_name('winos-glass-menu');
-    menu.box.set_style(`${baseStyle} ${fontFamilyCss()} box-shadow: ${softRimShadow};`);
+    menu.box.set_style(`${baseStyle} ${fontFamilyCss()}`);
 }
 

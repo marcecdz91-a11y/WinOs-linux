@@ -5,6 +5,12 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {
+    TOPBAR_CATEGORIES,
+    TOPBAR_DEFAULT_ITEMS,
+    normalizeTopBarItems,
+} from './src/core/topBarCatalog.js';
+
 export default class WinOsLinuxPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -16,12 +22,17 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
 
         window.add(this._buildGeneralPage(settings));
         window.add(this._buildDockPage(settings, signalCleanup));
-        window.add(this._buildTopBarPage(settings));
+        window.add(this._buildTopBarPage(settings, signalCleanup));
         window.add(this._buildDynamicIslandPage(settings));
         window.add(this._buildWidgetsPage(settings));
         window.add(this._buildAppearancePage(settings, signalCleanup));
 
-        const initialPage = GLib.getenv('WINOS_PREFS_PAGE');
+        let initialPage = GLib.getenv('WINOS_PREFS_PAGE');
+        if (!initialPage) {
+            initialPage = settings.get_string('prefs-initial-page');
+            if (initialPage)
+                settings.set_string('prefs-initial-page', '');
+        }
         if (initialPage)
             window.set_visible_page_name(initialPage);
 
@@ -101,16 +112,18 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         });
 
         const statusGroup = new Adw.PreferencesGroup({
-            title: 'WinOs-linux · Fase 1',
-            description: 'Barra superior Liquid Glass, Dock flotante con lupa cos² y coexistencia reversible con Ubuntu Dock.',
+            title: 'WinOs-linux · Fase 2',
+            description: 'Barra superior, Dock flotante, Dynamic Island y Centro de Control Liquid Glass.',
         });
 
-        statusGroup.add(this._bindSwitch(
-            settings,
-            'show-indicator',
-            'Indicador y menú rápido en la barra superior',
-            'Muestra la cápsula WinOs en la barra superior con conmutadores rápidos y acceso directo a estas preferencias.'
-        ));
+        const menuHintRow = new Adw.ActionRow({
+            title: 'Accesos rápidos desde la barra superior',
+            subtitle: 'Usa el logotipo WinOs (izquierda) o clic derecho sobre la barra para gestionar íconos y ajustes.',
+        });
+        menuHintRow.add_prefix(new Gtk.Image({
+            icon_name: 'view-grid-symbolic',
+        }));
+        statusGroup.add(menuHintRow);
 
         statusGroup.add(this._bindSwitch(
             settings,
@@ -144,7 +157,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
 
         const versionRow = new Adw.ActionRow({
             title: 'Versión instalada',
-            subtitle: `${this.metadata['version-name'] ?? '0.2.0'} · ${this.metadata.uuid}`,
+            subtitle: `${this.metadata['version-name'] ?? '0.3.0'} · ${this.metadata.uuid}`,
         });
         versionRow.add_prefix(new Gtk.Image({
             icon_name: 'dialog-information-symbolic',
@@ -271,7 +284,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         return page;
     }
 
-    _buildTopBarPage(settings) {
+    _buildTopBarPage(settings, signalCleanup) {
         const page = new Adw.PreferencesPage({
             name: 'topbar',
             title: 'Barra superior',
@@ -280,14 +293,14 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
 
         const group = new Adw.PreferencesGroup({
             title: 'Barra superior Liquid Glass',
-            description: 'Adapta la barra superior de GNOME Shell de forma reversible conservando reloj, red, audio y batería.',
+            description: 'Estética fiel a WinOs, 100 % reversible al desactivar la extensión.',
         });
 
         group.add(this._bindSwitch(
             settings,
             'topbar-enabled',
-            'Estilizar la barra superior',
-            'Aplica el degradado Liquid Glass, línea inferior de 1 px y cápsulas de interacción.'
+            'Activar barra superior WinOs',
+            'Aplica cristal translúcido, menú izquierdo de 4 cuadros e íconos derechos configurables.'
         ));
 
         group.add(this._bindSpin(
@@ -305,7 +318,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
             settings,
             'topbar-opacity',
             'Opacidad de la barra (%)',
-            'Opacidad superior del degradado (39 % por defecto, degradando a 31 % en el borde inferior).',
+            'Densidad base del cristal de la barra superior (39 % por defecto).',
             15,
             95,
             3,
@@ -315,18 +328,142 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         group.add(this._bindSwitch(
             settings,
             'topbar-show-app-title',
-            'Mostrar nombre de la aplicación activa',
-            'Muestra la app enfocada o «Escritorio» junto al botón de actividades con menú rápido.'
+            'Mostrar aplicación activa',
+            'Muestra el nombre de la ventana enfocada o «Escritorio» junto al logotipo izquierdo.'
+        ));
+
+        group.add(this._bindSwitch(
+            settings,
+            'topbar-autohide',
+            'Ocultar barra automáticamente',
+            'Desliza la barra fuera de la pantalla y la muestra al acercar el puntero arriba.'
+        ));
+
+        group.add(this._bindSwitch(
+            settings,
+            'topbar-lock-icons',
+            'Bloquear íconos de la barra',
+            'Impide quitar los íconos activos desde el menú contextual o este panel.'
         ));
 
         group.add(this._bindSwitch(
             settings,
             'topbar-floating',
             'Modo flotante con márgenes',
-            'Añade márgenes laterales y esquinas redondeadas a la barra superior.'
+            'Separa la barra de los bordes con márgenes laterales y esquinas redondeadas.'
+        ));
+
+        group.add(this._bindSwitch(
+            settings,
+            'compact-calendar-enabled',
+            'Calendario compacto Liquid Glass',
+            'Abre un calendario compacto al pulsar el reloj (desactívalo para usar el menú nativo).'
         ));
 
         page.add(group);
+
+        // Íconos de la barra sincronizados en vivo con clic derecho -> «Añadir ícono a la barra >»
+        const iconsGroup = new Adw.PreferencesGroup({
+            title: 'Íconos de la barra superior',
+            description: 'Sincronizado en vivo con el menú de clic derecho de la barra superior.',
+        });
+
+        const rowEntries = [];
+        const categoryMeta = [];
+        let syncingItems = false;
+
+        const syncAllItemSwitches = () => {
+            syncingItems = true;
+            try {
+                const enabledSet = new Set(normalizeTopBarItems(settings.get_strv('topbar-enabled-items')));
+                const locked = settings.get_boolean('topbar-lock-icons');
+
+                for (const entry of rowEntries) {
+                    const isOn = enabledSet.has(entry.id);
+                    if (entry.row.active !== isOn)
+                        entry.row.active = isOn;
+                    entry.row.sensitive = !(locked && isOn);
+                }
+
+                for (const cm of categoryMeta) {
+                    let count = 0;
+                    for (const item of cm.items) {
+                        if (enabledSet.has(item.id))
+                            count += 1;
+                    }
+                    cm.expander.subtitle = `${count} de ${cm.items.length} activos`;
+                }
+            } finally {
+                syncingItems = false;
+            }
+        };
+
+        for (const cat of TOPBAR_CATEGORIES) {
+            const expander = new Adw.ExpanderRow({
+                title: cat.title,
+                subtitle: '',
+            });
+            expander.add_prefix(new Gtk.Image({
+                icon_name: cat.icon,
+            }));
+
+            for (const item of cat.items) {
+                const switchRow = new Adw.SwitchRow({
+                    title: item.label,
+                });
+                switchRow.add_prefix(new Gtk.Image({
+                    icon_name: item.icon,
+                }));
+
+                switchRow.connect('notify::active', () => {
+                    if (syncingItems)
+                        return;
+                    const desired = switchRow.active;
+                    if (!desired && settings.get_boolean('topbar-lock-icons')) {
+                        syncAllItemSwitches();
+                        return;
+                    }
+                    const current = new Set(normalizeTopBarItems(settings.get_strv('topbar-enabled-items')));
+                    if (desired)
+                        current.add(item.id);
+                    else
+                        current.delete(item.id);
+                    settings.set_strv('topbar-enabled-items', normalizeTopBarItems([...current]));
+                });
+
+                expander.add_row(switchRow);
+                rowEntries.push({id: item.id, row: switchRow});
+            }
+
+            categoryMeta.push({expander, items: cat.items});
+            iconsGroup.add(expander);
+        }
+
+        const resetRow = new Adw.ActionRow({
+            title: 'Restaurar íconos predeterminados',
+            subtitle: 'Vuelve al conjunto por defecto de WinOs (Batería, Pulso, Red, Rendimiento, Buscar, Control, Campana, Reloj, Cuenta).',
+        });
+        const resetBtn = new Gtk.Button({
+            label: 'Restaurar',
+            valign: Gtk.Align.CENTER,
+        });
+        resetBtn.connect('clicked', () => {
+            settings.set_strv('topbar-enabled-items', [...TOPBAR_DEFAULT_ITEMS]);
+        });
+        resetRow.add_suffix(resetBtn);
+        iconsGroup.add(resetRow);
+
+        syncAllItemSwitches();
+        signalCleanup.push({
+            obj: settings,
+            id: settings.connect('changed::topbar-enabled-items', syncAllItemSwitches),
+        });
+        signalCleanup.push({
+            obj: settings,
+            id: settings.connect('changed::topbar-lock-icons', syncAllItemSwitches),
+        });
+
+        page.add(iconsGroup);
         return page;
     }
 
@@ -337,33 +474,102 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
             icon_name: 'starred-symbolic',
         });
 
-        const group = new Adw.PreferencesGroup({
-            title: 'Dynamic Island (Fase 2)',
-            description: 'Configuración reservada para el módulo compacto superior en la Fase 2.',
+        const islandGroup = new Adw.PreferencesGroup({
+            title: 'Dynamic Island Liquid Glass',
+            description: 'Cápsula superior para multimedia MPRIS2, energía, volumen y avisos con resortes suaves.',
         });
 
-        group.add(this._bindSwitch(
+        islandGroup.add(this._bindSwitch(
             settings,
             'island-enabled',
             'Activar Dynamic Island',
-            'Habilita la cápsula interactiva en la zona superior central.'
+            'Muestra la cápsula superior centrada y permite expandirla con clic o Super+Alt+I.'
         ));
 
-        group.add(this._bindSwitch(
+        islandGroup.add(this._bindSpin(
+            settings,
+            'island-size',
+            'Escala de la isla (%)',
+            'Ajusta el tamaño proporcional de la cápsula y el panel expandido (100 % por defecto).',
+            80,
+            150,
+            5,
+            0
+        ));
+
+        islandGroup.add(this._bindSwitch(
+            settings,
+            'island-reposition-clock',
+            'Desplazar reloj a la derecha',
+            'Evita solapamientos moviendo el reloj de GNOME a la derecha (se restaura al desactivar).'
+        ));
+
+        islandGroup.add(this._bindSwitch(
             settings,
             'island-show-media',
-            'Controles multimedia',
-            'Muestra información de reproducción y accesos rápidos MPRIS.'
+            'Controles multimedia (MPRIS2)',
+            'Muestra ecualizador, pista, carátula local y botones de reproducción en vivo.'
         ));
 
-        group.add(this._bindSwitch(
+        islandGroup.add(this._bindSwitch(
             settings,
             'island-show-notifications',
-            'Avisos compactos',
-            'Presenta notificaciones breves de forma discreta dentro de la cápsula.'
+            'Avisos de notificaciones',
+            'Refleja las notificaciones entrantes en un banner compacto de Dynamic Island.'
         ));
 
-        page.add(group);
+        islandGroup.add(this._bindSwitch(
+            settings,
+            'island-show-power',
+            'Avisos de energía y batería',
+            'Notifica al conectar o desconectar el cargador y en niveles bajos de batería.'
+        ));
+
+        islandGroup.add(this._bindSwitch(
+            settings,
+            'island-show-volume',
+            'Aviso compacto de volumen',
+            'Muestra el nivel de sonido en la isla al subir, bajar o silenciar el volumen.'
+        ));
+
+        islandGroup.add(this._bindSwitch(
+            settings,
+            'island-show-clipboard',
+            'Aviso discreto de portapapeles',
+            'Confirma brevemente al copiar contenido sin leer ni guardar texto sensible.'
+        ));
+
+        page.add(islandGroup);
+
+        const ccGroup = new Adw.PreferencesGroup({
+            title: 'Centro de Control Liquid Glass',
+            description: 'Panel rápido en cuadrícula de 4 columnas accesible desde la barra superior o Super+Alt+C.',
+        });
+
+        ccGroup.add(this._bindSwitch(
+            settings,
+            'control-center-enabled',
+            'Activar Centro de Control',
+            'Añade el botón Liquid Glass a la barra superior manteniendo funcional el menú de sistema.'
+        ));
+
+        ccGroup.add(this._bindSwitch(
+            settings,
+            'cc-hide-unavailable-hardware',
+            'Ocultar hardware no disponible',
+            'Oculta por defecto Bluetooth o Brillo cuando el equipo o VM no expone ese hardware.'
+        ));
+
+        const shortcutsRow = new Adw.ActionRow({
+            title: 'Atajos de teclado rápidos',
+            subtitle: 'Dynamic Island: Super+Alt+I · Centro de Control: Super+Alt+C · Inicio: Super+Alt+A',
+        });
+        shortcutsRow.add_prefix(new Gtk.Image({
+            icon_name: 'input-keyboard-symbolic',
+        }));
+        ccGroup.add(shortcutsRow);
+
+        page.add(ccGroup);
         return page;
     }
 

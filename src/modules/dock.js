@@ -373,7 +373,7 @@ class WinOsStartLauncher {
             ? this._panelBlur.configure({
                 enabled: liveBlurWanted,
                 blurRadius,
-                brightness: 0.86,
+                brightness: styleMode === 'default' ? 0.92 : 1.0,
                 cornerRadius: RADII.launcher,
             })
             : false;
@@ -571,6 +571,17 @@ export class WinOsDock {
             reactive: false,
             clip_to_allocation: false,
             style_class: 'winos-dock-stage',
+        });
+        this._signals.push({
+            obj: this._dockStage,
+            id: this._dockStage.connect('destroy', () => {
+                this._enabled = false;
+                this._frameLoop?.stop();
+                this._dockStage = null;
+                this._pill = null;
+                this._itemsLayer = null;
+                this._items = [];
+            }),
         });
 
         this._pillBlur = new RoundedBlurBackdrop();
@@ -938,7 +949,7 @@ export class WinOsDock {
             ? this._pillBlur.configure({
                 enabled: cfg.liveBlurWanted,
                 blurRadius: cfg.blurStrength,
-                brightness: 0.88,
+                brightness: cfg.styleMode === 'default' ? 0.94 : 1.0,
                 cornerRadius: cfg.pillRadius,
             })
             : false;
@@ -1896,7 +1907,11 @@ export class WinOsDock {
         }
 
         if (this._dockStage) {
-            Main.layoutManager.removeChrome(this._dockStage);
+            try {
+                Main.layoutManager.removeChrome(this._dockStage);
+            } catch (_e) {
+                // Ya desconectado del gestor de diseño.
+            }
             this._dockStage.destroy();
             this._dockStage = null;
         }

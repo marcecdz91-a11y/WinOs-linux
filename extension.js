@@ -1,6 +1,10 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {MprisController} from './src/core/mpris.js';
+import {WinOsCalendarPopover} from './src/modules/calendarPopover.js';
+import {WinOsControlCenter} from './src/modules/controlCenter.js';
 import {WinOsDock} from './src/modules/dock.js';
+import {WinOsDynamicIsland} from './src/modules/dynamicIsland.js';
 import {WinOsTopBar} from './src/modules/topBar.js';
 import {UbuntuDockCompat} from './src/modules/ubuntuDockCompat.js';
 
@@ -11,12 +15,19 @@ const TOPBAR_KEYS = new Set([
     'topbar-height',
     'topbar-opacity',
     'topbar-show-app-title',
+    'topbar-enabled-items',
+    'topbar-autohide',
+    'topbar-lock-icons',
+    'compact-calendar-enabled',
     'glass-accent-style',
     'glass-style-mode',
     'glass-live-blur',
     'glass-blur-strength',
     'glass-rim-enabled',
     'dock-enabled',
+    'island-enabled',
+    'island-reposition-clock',
+    'control-center-enabled',
 ]);
 
 const DOCK_KEYS = new Set([
@@ -40,6 +51,53 @@ const DOCK_KEYS = new Set([
     'glass-rim-enabled',
 ]);
 
+const ISLAND_KEYS = new Set([
+    'island-enabled',
+    'island-size',
+    'island-reposition-clock',
+    'island-show-media',
+    'island-show-notifications',
+    'island-show-power',
+    'island-show-volume',
+    'island-show-clipboard',
+    'topbar-enabled',
+    'topbar-height',
+    'reduce-motion',
+    'glass-style-mode',
+    'glass-live-blur',
+    'glass-blur-strength',
+    'glass-opacity',
+    'glass-rim-enabled',
+]);
+
+const CC_KEYS = new Set([
+    'control-center-enabled',
+    'cc-hide-unavailable-hardware',
+    'topbar-enabled',
+    'topbar-height',
+    'dock-enabled',
+    'reduce-motion',
+    'glass-style-mode',
+    'glass-live-blur',
+    'glass-blur-strength',
+    'glass-opacity',
+    'glass-rim-enabled',
+]);
+
+const CALENDAR_KEYS = new Set([
+    'compact-calendar-enabled',
+    'topbar-enabled',
+    'topbar-height',
+    'island-enabled',
+    'island-reposition-clock',
+    'reduce-motion',
+    'glass-style-mode',
+    'glass-live-blur',
+    'glass-blur-strength',
+    'glass-opacity',
+    'glass-rim-enabled',
+]);
+
 const COMPAT_KEYS = new Set([
     'dock-enabled',
     'hide-ubuntu-dock',
@@ -52,27 +110,64 @@ export default class WinOsLinuxExtension extends Extension {
 
         const logDebug = message => this._logDebug(message);
 
+        this._mpris = new MprisController(logDebug);
         this._ubuntuDockCompat = new UbuntuDockCompat(this._settings, logDebug);
-        this._topBar = new WinOsTopBar(this, this._settings, logDebug);
+
+        const callbacks = {
+            toggleControlCenter: () => this._controlCenter?.toggle(),
+            openControlCenter: () => this._controlCenter?.open(),
+            closeControlCenter: () => this._controlCenter?.close(),
+            toggleIsland: () => this._island?.toggle(),
+            closeIsland: () => this._island?.collapse(),
+            toggleCalendar: () => this._calendar?.toggle(),
+            closeCalendar: () => this._calendar?.close(),
+            toggleStartLauncher: () => this._dock?.toggleStartLauncher?.(),
+            playPauseMedia: () => this._mpris?.playPause?.(),
+            getClockAnchorRect: () => this._topBar?.getClockAnchorRect?.() ?? null,
+            openNativeNotifications: () => this._topBar?.openNativeDateMenu(),
+        };
+
+        this._topBar = new WinOsTopBar(this, this._settings, callbacks, logDebug);
         this._dock = new WinOsDock(this, this._settings, logDebug);
+        this._island = new WinOsDynamicIsland(this, this._settings, this._mpris, callbacks, logDebug);
+        this._controlCenter = new WinOsControlCenter(this, this._settings, this._mpris, callbacks, logDebug);
+        this._calendar = new WinOsCalendarPopover(this, this._settings, callbacks, logDebug);
 
         this._topBar.enable();
         this._dock.enable();
+        this._island.enable();
+        this._controlCenter.enable();
+        this._calendar.enable();
         this._ubuntuDockCompat.sync();
 
         this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
             this._onSettingChanged(key);
         });
 
-        this._logDebug('WinOs-linux habilitada correctamente (Fase 1).');
+        this._logDebug('WinOs-linux habilitada correctamente (Fase 2).');
     }
 
     disable() {
-        this._logDebug('Deshabilitando WinOs-linux (Fase 1).');
+        this._logDebug('Deshabilitando WinOs-linux (Fase 2).');
 
         if (this._settings && this._settingsChangedId) {
             this._settings.disconnect(this._settingsChangedId);
             this._settingsChangedId = 0;
+        }
+
+        if (this._calendar) {
+            this._calendar.destroy();
+            this._calendar = null;
+        }
+
+        if (this._controlCenter) {
+            this._controlCenter.destroy();
+            this._controlCenter = null;
+        }
+
+        if (this._island) {
+            this._island.destroy();
+            this._island = null;
         }
 
         if (this._dock) {
@@ -90,6 +185,11 @@ export default class WinOsLinuxExtension extends Extension {
             this._ubuntuDockCompat = null;
         }
 
+        if (this._mpris) {
+            this._mpris.destroy();
+            this._mpris = null;
+        }
+
         this._settings = null;
     }
 
@@ -105,6 +205,15 @@ export default class WinOsLinuxExtension extends Extension {
 
         if (DOCK_KEYS.has(key))
             this._dock?.applySettings();
+
+        if (ISLAND_KEYS.has(key))
+            this._island?.applySettings();
+
+        if (CC_KEYS.has(key))
+            this._controlCenter?.applySettings();
+
+        if (CALENDAR_KEYS.has(key))
+            this._calendar?.applySettings();
     }
 
     _logDebug(message) {

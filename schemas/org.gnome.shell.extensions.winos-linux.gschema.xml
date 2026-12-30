@@ -153,26 +153,111 @@
     <key name="topbar-show-app-title" type="b">
       <default>true</default>
       <summary>Mostrar aplicación activa en la barra superior</summary>
-      <description>Muestra el nombre de la aplicación enfocada junto al botón de actividades con menú rápido.</description>
+      <description>Muestra el nombre de la aplicación enfocada junto al logotipo izquierdo con menú rápido de ventana.</description>
     </key>
 
-    <!-- Dynamic Island (Fase 2) -->
+    <key name="topbar-enabled-items" type="as">
+      <default>['battery', 'app-activity', 'wifi', 'pcmanager', 'search', 'control', 'bell', 'clock', 'profile']</default>
+      <summary>Íconos activos en la barra superior</summary>
+      <description>Lista sincronizada en vivo entre el menú de clic derecho de la barra superior y Preferencias → Barra superior.</description>
+    </key>
+
+    <key name="topbar-autohide" type="b">
+      <default>false</default>
+      <summary>Ocultar barra superior automáticamente</summary>
+      <description>Oculta la barra superior y la revela al acercar el puntero al borde superior de la pantalla.</description>
+    </key>
+
+    <key name="topbar-lock-icons" type="b">
+      <default>false</default>
+      <summary>Bloquear íconos de la barra superior</summary>
+      <description>Impide retirar los íconos actualmente activos de la barra superior mientras esté activado.</description>
+    </key>
+
+    <key name="prefs-initial-page" type="s">
+      <default>''</default>
+      <summary>Pestaña inicial de preferencias</summary>
+      <description>Clave interna temporal para abrir la ventana de preferencias directamente en una pestaña concreta.</description>
+    </key>
+
+    <key name="compact-calendar-enabled" type="b">
+      <default>true</default>
+      <summary>Calendario compacto Liquid Glass</summary>
+      <description>Abre un popover compacto Liquid Glass al hacer clic en el reloj de la barra superior en lugar del menú desplegable grande de GNOME.</description>
+    </key>
+
+    <!-- Dynamic Island y Centro de Control (Fase 2) -->
     <key name="island-enabled" type="b">
       <default>true</default>
       <summary>Activar Dynamic Island</summary>
-      <description>Habilita el módulo compacto Dynamic Island para estado multimedia y avisos.</description>
+      <description>Habilita la cápsula superior Dynamic Island para multimedia MPRIS2, energía, volumen y avisos.</description>
+    </key>
+
+    <key name="island-size" type="i">
+      <range min="80" max="150"/>
+      <default>100</default>
+      <summary>Escala de Dynamic Island</summary>
+      <description>Escala porcentual de Dynamic Island (80 % a 150 %, 100 % por defecto).</description>
+    </key>
+
+    <key name="island-reposition-clock" type="b">
+      <default>true</default>
+      <summary>Desplazar reloj a la derecha</summary>
+      <description>Mueve temporalmente el reloj de la barra superior hacia la derecha mientras Dynamic Island esté activa para evitar solapamientos.</description>
     </key>
 
     <key name="island-show-media" type="b">
       <default>true</default>
       <summary>Mostrar controles multimedia</summary>
-      <description>Permite visualizar y controlar la reproducción activa en Dynamic Island.</description>
+      <description>Permite visualizar y controlar la reproducción MPRIS2 activa en Dynamic Island.</description>
     </key>
 
     <key name="island-show-notifications" type="b">
       <default>true</default>
       <summary>Mostrar avisos compactos</summary>
       <description>Muestra notificaciones breves dentro de Dynamic Island.</description>
+    </key>
+
+    <key name="island-show-power" type="b">
+      <default>true</default>
+      <summary>Mostrar avisos de energía</summary>
+      <description>Muestra avisos transitorios al conectar o desconectar el cargador y ante batería baja.</description>
+    </key>
+
+    <key name="island-show-volume" type="b">
+      <default>true</default>
+      <summary>Mostrar aviso de volumen</summary>
+      <description>Muestra una cápsula breve en Dynamic Island cuando cambia el volumen del sistema.</description>
+    </key>
+
+    <key name="island-show-clipboard" type="b">
+      <default>true</default>
+      <summary>Aviso discreto de portapapeles</summary>
+      <description>Muestra una confirmación breve al copiar contenido al portapapeles sin leer ni almacenar el texto copiado.</description>
+    </key>
+
+    <key name="toggle-dynamic-island" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;i']</default>
+      <summary>Atajo para Dynamic Island</summary>
+      <description>Combinación de teclas para expandir o colapsar Dynamic Island.</description>
+    </key>
+
+    <key name="control-center-enabled" type="b">
+      <default>true</default>
+      <summary>Activar Centro de Control Liquid Glass</summary>
+      <description>Añade el acceso al Centro de Control Liquid Glass en la barra superior conservando intacto el menú del sistema.</description>
+    </key>
+
+    <key name="cc-hide-unavailable-hardware" type="b">
+      <default>true</default>
+      <summary>Ocultar controles sin hardware disponible</summary>
+      <description>Oculta por defecto Bluetooth o Brillo en el Centro de Control cuando el equipo o VM no dispone de ese hardware.</description>
+    </key>
+
+    <key name="toggle-control-center" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;c']</default>
+      <summary>Atajo para Centro de Control</summary>
+      <description>Combinación de teclas para abrir o cerrar el Centro de Control Liquid Glass.</description>
     </key>
 
     <!-- Widgets (Fase 3) -->
