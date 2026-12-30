@@ -38,6 +38,7 @@ import {
     widgetDimensions,
 } from '../core/widgetsCatalog.js';
 import {AppleClockCanvas} from './widgets/clockWidget.js';
+import {WeatherWidgetCanvas} from './widgets/weatherWidget.js';
 import {CalendarWidgetCanvas, SystemWidgetCanvas} from './widgets/widgetDrawers.js';
 
 const UPOWER_BUS = 'org.freedesktop.UPower';
@@ -123,10 +124,11 @@ function readLocalSystemStats(prevCpu) {
 }
 
 export class WinOsDesktopWidgets {
-    constructor(extension, settings, mpris, callbacks, logDebug) {
+    constructor(extension, settings, mpris, weatherService, callbacks, logDebug) {
         this._extension = extension;
         this._settings = settings;
         this._mpris = mpris;
+        this._weather = weatherService;
         this._callbacks = callbacks ?? {};
         this._logDebug = logDebug ?? (() => {});
 
@@ -157,6 +159,8 @@ export class WinOsDesktopWidgets {
 
         this._unsubMpris = null;
         this._mediaSnap = null;
+        this._unsubWeather = null;
+        this._weatherSnap = null;
 
         // Temporizadores ligeros (pausados cuando pantalla bloqueada / ocultos)
         this._clockTimerId = 0;
@@ -204,6 +208,7 @@ export class WinOsDesktopWidgets {
         this._initInterfaceClockFormat();
         this._initUPower();
         this._initMpris();
+        this._initWeather();
         this._connectShellSignals();
 
         this.applySettings();
@@ -346,6 +351,16 @@ export class WinOsDesktopWidgets {
             this._refreshMediaWidgets();
         });
         this._mediaSnap = this._mpris.getActivePlayer();
+    }
+
+    _initWeather() {
+        if (!this._weather)
+            return;
+        this._unsubWeather = this._weather.subscribe(snap => {
+            this._weatherSnap = snap;
+            this._refreshWeatherCanvases();
+        });
+        this._weatherSnap = this._weather.getSnapshot();
     }
 
     _connectShellSignals() {
@@ -546,6 +561,7 @@ export class WinOsDesktopWidgets {
         this._refreshClockCanvases();
         this._refreshCalendarCanvases();
         this._refreshSystemCanvases();
+        this._refreshWeatherCanvases();
         this._refreshNoteWidgets();
         this._refreshMediaWidgets();
         this._syncTimers();
@@ -597,6 +613,12 @@ export class WinOsDesktopWidgets {
             surface.set_child(canvas);
         } else if (item.type === 'system') {
             canvas = new SystemWidgetCanvas({sizeCode: item.size});
+            surface.set_child(canvas);
+        } else if (item.type === 'weather') {
+            canvas = new WeatherWidgetCanvas({
+                sizeCode: item.size,
+                snapshot: this._weatherSnap ?? this._weather?.getSnapshot() ?? null,
+            });
             surface.set_child(canvas);
         } else if (item.type === 'note') {
             const box = new St.BoxLayout({
@@ -685,6 +707,10 @@ export class WinOsDesktopWidgets {
             }
             if (!this._editMode && btn === Clutter.BUTTON_PRIMARY && item.type === 'note') {
                 this._openNoteEditor();
+                return Clutter.EVENT_STOP;
+            }
+            if (!this._editMode && btn === Clutter.BUTTON_PRIMARY && item.type === 'weather') {
+                this._weather?.ensureFresh(true);
                 return Clutter.EVENT_STOP;
             }
             if (btn === Clutter.BUTTON_SECONDARY) {
@@ -868,12 +894,21 @@ export class WinOsDesktopWidgets {
 
         let hasClockOrCal = false;
         let hasSystem = false;
+        let hasWeather = false;
         for (const [, entry] of this._widgetActors.entries()) {
             if (entry.item.type === 'clock' || entry.item.type === 'calendar')
                 hasClockOrCal = true;
             if (entry.item.type === 'system')
                 hasSystem = true;
+            if (entry.item.type === 'weather')
+                hasWeather = true;
         }
+
+        const weatherActive = this._enabled &&
+            this._settings?.get_boolean('widgets-enabled') &&
+            (!this.isHidden || this._editMode) &&
+            hasWeather;
+        this._weather?.setConsumerActive('widget', weatherActive);
 
         if (shouldTick && hasClockOrCal && !this._clockTimerId) {
             this._clockTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
@@ -944,6 +979,14 @@ export class WinOsDesktopWidgets {
         for (const [, entry] of this._widgetActors.entries()) {
             if (entry.item.type === 'system' && entry.canvas)
                 entry.canvas.configure({sizeCode: entry.item.size, stats: this._sysStats});
+        }
+    }
+
+    _refreshWeatherCanvases() {
+        const snap = this._weatherSnap ?? this._weather?.getSnapshot() ?? null;
+        for (const [, entry] of this._widgetActors.entries()) {
+            if (entry.item.type === 'weather' && entry.canvas)
+                entry.canvas.configure({sizeCode: entry.item.size, snapshot: snap});
         }
     }
 
@@ -1681,6 +1724,13 @@ export class WinOsDesktopWidgets {
             this._unsubMpris();
             this._unsubMpris = null;
         }
+
+        this._weather?.setConsumerActive('widget', false);
+        if (this._unsubWeather) {
+            this._unsubWeather();
+            this._unsubWeather = null;
+        }
+        this._weather = null;
 
         if (this._cancellable) {
             this._cancellable.cancel();

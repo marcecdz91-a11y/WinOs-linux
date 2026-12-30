@@ -1,5 +1,6 @@
-# Artefactos de compilación, pruebas y capturas temporales
+# Artefactos de compilación, distribución, pruebas y capturas temporales
 build/
+dist/
 
 # Esquemas compilados localmente y traducciones binarias
 schemas/gschemas.compiled

@@ -10,11 +10,16 @@ import {
     CC_DEFAULT_CONTROLS,
     normalizeCcControls,
 } from './src/core/ccCatalog.js';
+import {SCREENSAVER_STYLES} from './src/core/screensaverCatalog.js';
 import {
     TOPBAR_CATEGORIES,
     TOPBAR_DEFAULT_ITEMS,
     normalizeTopBarItems,
 } from './src/core/topBarCatalog.js';
+import {
+    defaultCityForLocalTimezone,
+    searchCitiesOpenMeteo,
+} from './src/core/weather.js';
 import {
     WIDGET_CATALOG,
     WIDGET_SIZES,
@@ -30,7 +35,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         const signalCleanup = [];
 
         window.set_title('Preferencias de WinOs-linux');
-        window.set_default_size(860, 600);
+        window.set_default_size(900, 620);
         window.set_search_enabled(true);
 
         window.add(this._buildGeneralPage(settings));
@@ -38,6 +43,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         window.add(this._buildTopBarPage(settings, signalCleanup));
         window.add(this._buildDynamicIslandPage(settings, signalCleanup));
         window.add(this._buildWidgetsPage(settings, signalCleanup));
+        window.add(this._buildScreensaverPage(settings, signalCleanup));
         window.add(this._buildAppearancePage(settings, signalCleanup));
 
         let initialPage = GLib.getenv('WINOS_PREFS_PAGE');
@@ -125,8 +131,8 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         });
 
         const statusGroup = new Adw.PreferencesGroup({
-            title: 'WinOs-linux · Fase 3',
-            description: 'Barra superior, Dock flotante, Dynamic Island, Centro de Control flotante y Widgets de escritorio.',
+            title: 'WinOs-linux',
+            description: 'Barra superior, Dock, Dynamic Island, Centro de Control, Widgets (Tiempo y Reloj 60 marcas) y Protector de pantalla.',
         });
 
         const menuHintRow = new Adw.ActionRow({
@@ -170,7 +176,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
 
         const versionRow = new Adw.ActionRow({
             title: 'Versión instalada',
-            subtitle: `${this.metadata['version-name'] ?? '0.4.0'} · ${this.metadata.uuid}`,
+            subtitle: `${this.metadata['version-name'] ?? '1.0.0'} · ${this.metadata.uuid}`,
         });
         versionRow.add_prefix(new Gtk.Image({
             icon_name: 'dialog-information-symbolic',
@@ -722,6 +728,158 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         noteGroup.add(noteRow);
         page.add(noteGroup);
 
+        // Configuración del widget «Tiempo» (Open-Meteo sin API key)
+        const weatherGroup = new Adw.PreferencesGroup({
+            title: 'Tiempo (Open-Meteo)',
+            description: 'Sin API key ni telemetría; solo consulta cuando el widget «Tiempo» o el ícono de Clima estén activos.',
+        });
+
+        const fallbackLoc = defaultCityForLocalTimezone();
+        const cityRow = new Adw.EntryRow({
+            title: `Ciudad (vacío: ${fallbackLoc.city})`,
+        });
+        settings.bind('weather-city', cityRow, 'text', Gio.SettingsBindFlags.DEFAULT);
+
+        const searchBtn = new Gtk.Button({
+            label: 'Buscar',
+            valign: Gtk.Align.CENTER,
+        });
+        cityRow.add_suffix(searchBtn);
+        weatherGroup.add(cityRow);
+
+        const searchStatusRow = new Adw.ActionRow({
+            title: 'Ubicación activa',
+            subtitle: '',
+        });
+        const syncLocationSubtitle = () => {
+            const c = (settings.get_string('weather-city') || '').trim();
+            const la = settings.get_double('weather-lat');
+            const lo = settings.get_double('weather-lon');
+            if (c.length === 0 && la === 0 && lo === 0)
+                searchStatusRow.subtitle = `${fallbackLoc.city} (${fallbackLoc.lat.toFixed(2)}, ${fallbackLoc.lon.toFixed(2)}) · Zona horaria local`;
+            else
+                searchStatusRow.subtitle = `${c || fallbackLoc.city} (${la.toFixed(3)}, ${lo.toFixed(3)})`;
+        };
+        syncLocationSubtitle();
+        signalCleanup.push({obj: settings, id: settings.connect('changed::weather-city', syncLocationSubtitle)});
+        signalCleanup.push({obj: settings, id: settings.connect('changed::weather-lat', syncLocationSubtitle)});
+        signalCleanup.push({obj: settings, id: settings.connect('changed::weather-lon', syncLocationSubtitle)});
+
+        const refreshNowBtn = new Gtk.Button({
+            label: 'Actualizar ahora',
+            valign: Gtk.Align.CENTER,
+        });
+        refreshNowBtn.connect('clicked', () => {
+            settings.set_int('weather-refresh-trigger', settings.get_int('weather-refresh-trigger') + 1);
+        });
+        searchStatusRow.add_suffix(refreshNowBtn);
+        weatherGroup.add(searchStatusRow);
+
+        const resultsExpander = new Adw.ExpanderRow({
+            title: 'Resultados de búsqueda',
+            subtitle: 'Escribe una ciudad arriba y pulsa «Buscar».',
+            visible: false,
+        });
+        const resultRows = [];
+        weatherGroup.add(resultsExpander);
+
+        searchBtn.connect('clicked', async () => {
+            const query = cityRow.text.trim();
+            if (query.length < 2) {
+                resultsExpander.subtitle = 'Escribe al menos 2 caracteres.';
+                resultsExpander.visible = true;
+                return;
+            }
+            searchBtn.sensitive = false;
+            resultsExpander.visible = true;
+            resultsExpander.subtitle = `Buscando «${query}» en Open-Meteo…`;
+            for (const old of resultRows)
+                resultsExpander.remove(old);
+            resultRows.length = 0;
+
+            try {
+                const hits = await searchCitiesOpenMeteo(query);
+                if (hits.length === 0) {
+                    resultsExpander.subtitle = `Sin coincidencias para «${query}».`;
+                } else {
+                    resultsExpander.subtitle = `${hits.length} ubicaciones encontradas (elige una).`;
+                    resultsExpander.expanded = true;
+                    for (const hit of hits) {
+                        const r = new Adw.ActionRow({
+                            title: hit.name,
+                            subtitle: `${hit.subtitle ? `${hit.subtitle} · ` : ''}${hit.lat.toFixed(2)}, ${hit.lon.toFixed(2)}`,
+                        });
+                        const pickBtn = new Gtk.Button({
+                            label: 'Elegir',
+                            valign: Gtk.Align.CENTER,
+                        });
+                        pickBtn.connect('clicked', () => {
+                            settings.set_string('weather-city', hit.name);
+                            settings.set_double('weather-lat', hit.lat);
+                            settings.set_double('weather-lon', hit.lon);
+                            settings.set_int('weather-refresh-trigger', settings.get_int('weather-refresh-trigger') + 1);
+                            resultsExpander.expanded = false;
+                            resultsExpander.visible = false;
+                        });
+                        r.add_suffix(pickBtn);
+                        resultsExpander.add_row(r);
+                        resultRows.push(r);
+                    }
+                }
+            } catch (_e) {
+                resultsExpander.subtitle = 'Sin conexión con Open-Meteo (puedes indicar latitud/longitud abajo).';
+            } finally {
+                searchBtn.sensitive = true;
+            }
+        });
+
+        weatherGroup.add(this._bindSpin(
+            settings,
+            'weather-lat',
+            'Latitud (°)',
+            'Coordenada manual opcional (-90 a 90).',
+            -90,
+            90,
+            0.05,
+            3
+        ));
+
+        weatherGroup.add(this._bindSpin(
+            settings,
+            'weather-lon',
+            'Longitud (°)',
+            'Coordenada manual opcional (-180 a 180).',
+            -180,
+            180,
+            0.05,
+            3
+        ));
+
+        weatherGroup.add(this._bindCombo(
+            settings,
+            'weather-unit',
+            'Unidad de temperatura',
+            'Se aplica al widget «Tiempo», la barra superior y el protector de pantalla.',
+            [
+                {value: 'c', label: 'Grados Celsius (°C)'},
+                {value: 'f', label: 'Grados Fahrenheit (°F)'},
+            ],
+            signalCleanup
+        ));
+
+        weatherGroup.add(this._bindSpin(
+            settings,
+            'weather-refresh-minutes',
+            'Intervalo de actualización (min)',
+            'Frecuencia automática de actualización (15 a 60 min; 20 min por defecto).',
+            15,
+            60,
+            5,
+            0
+        ));
+
+        page.add(weatherGroup);
+
         const galleryGroup = new Adw.PreferencesGroup({
             title: 'Añadir o restaurar widgets',
             description: 'También puedes pulsar «Editar widgets…» en el menú WinOs para arrastrar y redimensionar.',
@@ -798,6 +956,161 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         galleryGroup.add(resetRow);
 
         page.add(galleryGroup);
+        return page;
+    }
+
+    _buildScreensaverPage(settings, signalCleanup) {
+        const page = new Adw.PreferencesPage({
+            name: 'screensaver',
+            title: 'Protector',
+            icon_name: 'preferences-desktop-screensaver-symbolic',
+        });
+
+        const activationGroup = new Adw.PreferencesGroup({
+            title: 'Protector de pantalla Wayland',
+            description: 'Cubre todos los monitores activos, oculta el cursor y se cierra al mover el ratón o pulsar una tecla.',
+        });
+
+        activationGroup.add(this._bindSwitch(
+            settings,
+            'screensaver-enabled',
+            'Activar por inactividad',
+            'Inicia automáticamente el protector tras el tiempo de espera configurado.'
+        ));
+
+        activationGroup.add(this._bindSpin(
+            settings,
+            'screensaver-idle-minutes',
+            'Tiempo de espera (min)',
+            'Minutos sin actividad antes de iniciar el protector de pantalla.',
+            1,
+            120,
+            1,
+            0
+        ));
+
+        activationGroup.add(this._bindSwitch(
+            settings,
+            'screensaver-pause-fullscreen',
+            'Pausar en pantalla completa',
+            'Evita activarse durante videos, juegos o presentaciones a pantalla completa.'
+        ));
+
+        activationGroup.add(this._bindSwitch(
+            settings,
+            'screensaver-lock-on-exit',
+            'Bloquear pantalla al salir',
+            'Bloquea la sesión de GNOME al salir por inactividad (no bloquea durante la vista previa).'
+        ));
+
+        const previewRow = new Adw.ActionRow({
+            title: 'Vista previa inmediata',
+            subtitle: 'Atajo rápido: Super+Alt+S · Mueve el puntero o pulsa una tecla para salir.',
+        });
+        previewRow.add_prefix(new Gtk.Image({
+            icon_name: 'media-playback-start-symbolic',
+        }));
+        const previewBtn = new Gtk.Button({
+            label: 'Probar ahora',
+            valign: Gtk.Align.CENTER,
+        });
+        previewBtn.add_css_class('suggested-action');
+        previewBtn.connect('clicked', () => {
+            settings.set_int('screensaver-preview-trigger', settings.get_int('screensaver-preview-trigger') + 1);
+        });
+        previewRow.add_suffix(previewBtn);
+        activationGroup.add(previewRow);
+
+        page.add(activationGroup);
+
+        const styleGroup = new Adw.PreferencesGroup({
+            title: 'Estilo y opciones visuales',
+            description: 'Estilos procedurales Cairo/Clutter inspirados en WinOs, fluidos incluso sin aceleración 3D.',
+        });
+
+        styleGroup.add(this._bindCombo(
+            settings,
+            'screensaver-style',
+            'Estilo visual',
+            'Elige la animación o escena del protector de pantalla.',
+            SCREENSAVER_STYLES.map(s => ({value: s.id, label: s.name})),
+            signalCleanup
+        ));
+
+        styleGroup.add(this._bindSwitch(
+            settings,
+            'screensaver-show-clock',
+            'Mostrar reloj',
+            'Muestra la hora sobre Deriva, Arabesco y Fondo de pantalla.'
+        ));
+
+        styleGroup.add(this._bindCombo(
+            settings,
+            'screensaver-clock-24h',
+            'Formato horario',
+            'Formato del reloj mostrado en el protector de pantalla.',
+            [
+                {value: 'auto', label: 'Automático (sistema)'},
+                {value: '24h', label: '24 horas'},
+                {value: '12h', label: '12 horas (AM/PM)'},
+            ],
+            signalCleanup
+        ));
+
+        styleGroup.add(this._bindSwitch(
+            settings,
+            'screensaver-show-date',
+            'Mostrar fecha en español',
+            'Incluye el día de la semana, número y mes sobre la hora.'
+        ));
+
+        styleGroup.add(this._bindSwitch(
+            settings,
+            'screensaver-show-seconds',
+            'Mostrar segundos',
+            'Añade los segundos al reloj del protector de pantalla.'
+        ));
+
+        styleGroup.add(this._bindSpin(
+            settings,
+            'screensaver-speed',
+            'Velocidad de animación (%)',
+            'Ajusta la fluidez del movimiento en Deriva, Arabesco y Fondo (100 % por defecto).',
+            30,
+            250,
+            10,
+            0
+        ));
+
+        styleGroup.add(this._bindCombo(
+            settings,
+            'screensaver-standby-night',
+            'Modo nocturno rojo (StandBy)',
+            'Tinte rojo suave para baja luminosidad nocturna en el estilo En reposo.',
+            [
+                {value: 'off', label: 'Desactivado'},
+                {value: 'auto', label: 'Automático (22:00 a 06:00)'},
+                {value: 'on', label: 'Siempre'},
+            ],
+            signalCleanup
+        ));
+
+        const imgRow = new Adw.EntryRow({
+            title: 'Imagen local opcional (estilo Fondo)',
+        });
+        settings.bind('screensaver-image-path', imgRow, 'text', Gio.SettingsBindFlags.DEFAULT);
+        styleGroup.add(imgRow);
+
+        const noteRow = new Adw.ActionRow({
+            title: 'Compatibilidad de video local en Linux',
+            subtitle: 'Deja la ruta vacía para animar tu fondo de Ubuntu; los estilos procedurales funcionan sin codecs externos ni 3D.',
+        });
+        noteRow.add_prefix(new Gtk.Image({
+            icon_name: 'dialog-information-symbolic',
+        }));
+        styleGroup.add(noteRow);
+
+        page.add(styleGroup);
         return page;
     }
 

@@ -1,10 +1,12 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {MprisController} from './src/core/mpris.js';
+import {WeatherService} from './src/core/weather.js';
 import {WinOsCalendarPopover} from './src/modules/calendarPopover.js';
 import {WinOsControlCenter} from './src/modules/controlCenter.js';
 import {WinOsDock} from './src/modules/dock.js';
 import {WinOsDynamicIsland} from './src/modules/dynamicIsland.js';
+import {WinOsScreensaver} from './src/modules/screensaver.js';
 import {WinOsTopBar} from './src/modules/topBar.js';
 import {UbuntuDockCompat} from './src/modules/ubuntuDockCompat.js';
 import {WinOsDesktopWidgets} from './src/modules/widgets.js';
@@ -118,6 +120,31 @@ const CALENDAR_KEYS = new Set([
     'glass-rim-enabled',
 ]);
 
+const WEATHER_KEYS = new Set([
+    'weather-city',
+    'weather-lat',
+    'weather-lon',
+    'weather-unit',
+    'weather-refresh-minutes',
+    'weather-refresh-trigger',
+]);
+
+const SCREENSAVER_KEYS = new Set([
+    'screensaver-enabled',
+    'screensaver-idle-minutes',
+    'screensaver-style',
+    'screensaver-show-clock',
+    'screensaver-show-date',
+    'screensaver-show-seconds',
+    'screensaver-clock-24h',
+    'screensaver-speed',
+    'screensaver-standby-night',
+    'screensaver-pause-fullscreen',
+    'screensaver-lock-on-exit',
+    'screensaver-image-path',
+    'screensaver-preview-trigger',
+]);
+
 const COMPAT_KEYS = new Set([
     'dock-enabled',
     'hide-ubuntu-dock',
@@ -131,6 +158,7 @@ export default class WinOsLinuxExtension extends Extension {
         const logDebug = message => this._logDebug(message);
 
         this._mpris = new MprisController(logDebug);
+        this._weather = new WeatherService(this._settings, logDebug);
         this._ubuntuDockCompat = new UbuntuDockCompat(this._settings, logDebug);
 
         const callbacks = {
@@ -148,14 +176,16 @@ export default class WinOsLinuxExtension extends Extension {
             openWidgetsEditor: () => this._widgets?.enterEditMode?.(),
             toggleWidgetsHidden: () => this._widgets?.toggleHidden?.(),
             areWidgetsHidden: () => this._widgets?.isHidden ?? false,
+            startScreensaver: () => this._screensaver?.start({preview: true}),
         };
 
-        this._topBar = new WinOsTopBar(this, this._settings, callbacks, logDebug);
+        this._topBar = new WinOsTopBar(this, this._settings, this._weather, callbacks, logDebug);
         this._dock = new WinOsDock(this, this._settings, logDebug);
         this._island = new WinOsDynamicIsland(this, this._settings, this._mpris, callbacks, logDebug);
         this._controlCenter = new WinOsControlCenter(this, this._settings, this._mpris, callbacks, logDebug);
         this._calendar = new WinOsCalendarPopover(this, this._settings, callbacks, logDebug);
-        this._widgets = new WinOsDesktopWidgets(this, this._settings, this._mpris, callbacks, logDebug);
+        this._widgets = new WinOsDesktopWidgets(this, this._settings, this._mpris, this._weather, callbacks, logDebug);
+        this._screensaver = new WinOsScreensaver(this, this._settings, this._weather, callbacks, logDebug);
 
         this._topBar.enable();
         this._dock.enable();
@@ -163,21 +193,27 @@ export default class WinOsLinuxExtension extends Extension {
         this._controlCenter.enable();
         this._calendar.enable();
         this._widgets.enable();
+        this._screensaver.enable();
         this._ubuntuDockCompat.sync();
 
         this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
             this._onSettingChanged(key);
         });
 
-        this._logDebug('WinOs-linux habilitada correctamente (Fase 3).');
+        this._logDebug('WinOs-linux v1.0.0 habilitada correctamente.');
     }
 
     disable() {
-        this._logDebug('Deshabilitando WinOs-linux (Fase 3).');
+        this._logDebug('Deshabilitando WinOs-linux v1.0.0.');
 
         if (this._settings && this._settingsChangedId) {
             this._settings.disconnect(this._settingsChangedId);
             this._settingsChangedId = 0;
+        }
+
+        if (this._screensaver) {
+            this._screensaver.destroy();
+            this._screensaver = null;
         }
 
         if (this._widgets) {
@@ -220,6 +256,11 @@ export default class WinOsLinuxExtension extends Extension {
             this._mpris = null;
         }
 
+        if (this._weather) {
+            this._weather.destroy();
+            this._weather = null;
+        }
+
         this._settings = null;
     }
 
@@ -247,6 +288,12 @@ export default class WinOsLinuxExtension extends Extension {
 
         if (WIDGETS_KEYS.has(key))
             this._widgets?.applySettings(key);
+
+        if (WEATHER_KEYS.has(key))
+            this._weather?.onSettingsChanged(key);
+
+        if (SCREENSAVER_KEYS.has(key))
+            this._screensaver?.applySettings(key);
     }
 
     _logDebug(message) {

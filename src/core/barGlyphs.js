@@ -441,6 +441,7 @@ class UserAvatarGlyph extends St.DrawingArea {
             cr.moveTo(cx - ext.width * 0.5 - ext.x_bearing, cy - ext.height * 0.5 - ext.y_bearing);
             cr.showText(this._initials);
 
+            cr.newPath();
             cr.arc(cx, cy, r, 0, Math.PI * 2);
             cr.setLineWidth(1.0);
             cr.setSourceRGBA(1, 1, 1, 0.34);

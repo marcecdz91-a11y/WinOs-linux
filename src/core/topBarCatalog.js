@@ -134,7 +134,7 @@ export const TOPBAR_CATEGORIES = Object.freeze([
         title: 'Productividad',
         icon: 'starred-symbolic',
         items: Object.freeze([
-            Object.freeze({id: 'weather', label: 'Clima (Fase 3)', icon: 'weather-clear-symbolic'}),
+            Object.freeze({id: 'weather', label: 'Clima', icon: 'weather-clear-symbolic'}),
             Object.freeze({id: 'cc:timer', label: 'Temporizador', icon: 'alarm-symbolic'}),
             Object.freeze({id: 'cc:quicknote', label: 'Nota rápida', icon: 'document-edit-symbolic'}),
             Object.freeze({id: 'cc:stage', label: 'Organizador / Ventanas', icon: 'view-grid-symbolic'}),

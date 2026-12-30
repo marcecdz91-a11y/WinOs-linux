@@ -39,6 +39,8 @@ import {
     normalizeTopBarItems,
 } from '../core/topBarCatalog.js';
 import {TOPBAR, clamp, fontFamilyCss, rgba} from '../core/tokens.js';
+import {formatTemp, formatWind, weatherConditionEs} from '../core/weather.js';
+import {WeatherBarGlyph} from './widgets/weatherWidget.js';
 
 const UPOWER_BUS = 'org.freedesktop.UPower';
 const UPOWER_DISPLAY_PATH = '/org/freedesktop/UPower/devices/DisplayDevice';
@@ -233,9 +235,10 @@ function readNetBytes() {
 }
 
 export class WinOsTopBar {
-    constructor(extension, settings, callbacks, logDebug) {
+    constructor(extension, settings, weatherService, callbacks, logDebug) {
         this._extension = extension;
         this._settings = settings;
+        this._weather = weatherService;
         this._callbacks = callbacks ?? {};
         this._logDebug = logDebug ?? (() => {});
 
@@ -295,6 +298,10 @@ export class WinOsTopBar {
         this._unreadCount = 0;
         this._notifSourceSignals = new Map();
         this._avatarFile = null;
+        this._unsubWeather = null;
+        this._weatherSnap = null;
+        this._weatherGlyph = null;
+        this._weatherTempLabel = null;
 
         this._clockTimerId = 0;
         this._metricsTimerId = 0;
@@ -343,6 +350,7 @@ export class WinOsTopBar {
         this._initVolume();
         this._initNotificationCounter();
         this._initUserAvatar();
+        this._initWeather();
         this._startClockTimer();
 
         this.applySettings();
@@ -914,6 +922,56 @@ export class WinOsTopBar {
         }
     }
 
+    _initWeather() {
+        if (!this._weather)
+            return;
+        this._unsubWeather = this._weather.subscribe(snap => {
+            this._weatherSnap = snap;
+            this._syncWeatherWidget();
+        });
+        this._weatherSnap = this._weather.getSnapshot();
+    }
+
+    _syncWeatherWidget() {
+        const snap = this._weatherSnap ?? this._weather?.getSnapshot() ?? null;
+        const d = snap?.data ?? null;
+        if (this._weatherGlyph)
+            this._weatherGlyph.setWeather(d ? d.code : 2, d ? d.isDay : true);
+        if (this._weatherTempLabel) {
+            this._weatherTempLabel.text = d ? formatTemp(d.temp, snap.unit ?? 'c') : '--°';
+        }
+    }
+
+    _openWeatherBarMenu(anchorBtn) {
+        this._callbacks?.closeControlCenter?.();
+        this._callbacks?.closeCalendar?.();
+        this._callbacks?.closeIsland?.();
+
+        const snap = this._weather?.getSnapshot() ?? null;
+        const d = snap?.data ?? null;
+        const unit = snap?.unit ?? 'c';
+
+        const entries = [];
+        if (d) {
+            const rainToday = Array.isArray(d.dailyRain) && d.dailyRain.length > 0 ? Number(d.dailyRain[0]) || 0 : 0;
+            entries.push({header: `${d.place} · ${weatherConditionEs(d.code)}`});
+            entries.push({label: `Temperatura: ${formatTemp(d.temp, unit)} (Sensación ${formatTemp(d.feels, unit)})`, disabled: true});
+            if (Array.isArray(d.dailyMax) && d.dailyMax.length > 0)
+                entries.push({label: `Máx ${formatTemp(d.dailyMax[0], unit)} · Mín ${formatTemp(d.dailyMin[0], unit)} · Lluvia ${rainToday}%`, disabled: true});
+            entries.push({label: `Humedad ${Math.round(d.humidity || 0)}% · Viento ${formatWind(d.wind, unit)}`, disabled: true});
+        } else {
+            entries.push({header: snap?.place?.city || 'Tiempo (Open-Meteo)'});
+            entries.push({label: snap?.status === 'offline' ? 'Sin conexión con Open-Meteo' : 'Cargando datos del tiempo…', disabled: true});
+        }
+        entries.push({separator: true});
+        entries.push({label: 'Actualizar ahora', action: () => this._weather?.ensureFresh(true)});
+        entries.push({label: 'Ajustes de Tiempo…', action: () => this._openPrefsAtPage('widgets')});
+
+        const [x] = anchorBtn.get_transformed_position();
+        const y = Main.panel.y + Main.panel.height + 4;
+        this._cascadeMenu?.open(entries, x - 110, y);
+    }
+
     _startClockTimer() {
         this._stopClockTimer();
         this._updateClockText();
@@ -1037,8 +1095,13 @@ export class WinOsTopBar {
         this._statsLabel = null;
         this._netSpeedLabel = null;
         this._avatarContainer = null;
+        this._weatherGlyph = null;
+        this._weatherTempLabel = null;
 
         const items = this._getEnabledItems();
+        const topbarOn = this._settings?.get_boolean('topbar-enabled') ?? true;
+        this._weather?.setConsumerActive('topbar', topbarOn && items.includes('weather'));
+
         for (const id of items) {
             const widget = this._createRightItemWidget(id);
             if (!widget)
@@ -1051,6 +1114,7 @@ export class WinOsTopBar {
         this._syncNetworkWidget();
         this._syncSoundWidget();
         this._syncUnreadBadge();
+        this._syncWeatherWidget();
         this._updateClockText();
         this._syncMetricsTimer(items);
     }
@@ -1236,6 +1300,22 @@ export class WinOsTopBar {
                 y_align: Clutter.ActorAlign.CENTER,
             });
             return this._wrapBarButton(id, this._netSpeedLabel, () => this._launchSystemMonitor());
+        }
+
+        if (id === 'weather') {
+            const box = new St.BoxLayout({
+                style_class: 'winos-topbar-weather-box',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            this._weatherGlyph = new WeatherBarGlyph();
+            this._weatherTempLabel = new St.Label({
+                text: '--°',
+                style_class: 'winos-topbar-weather-temp',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            box.add_child(this._weatherGlyph);
+            box.add_child(this._weatherTempLabel);
+            return this._wrapBarButton(id, box, btn => this._openWeatherBarMenu(btn));
         }
 
         // Ítems opcionales restantes del catálogo de 8 categorías
@@ -1477,6 +1557,7 @@ export class WinOsTopBar {
             {label: 'Reiniciar…', disabled: !sysActions.canRestart, action: () => sysActions.activateRestart()},
             {label: 'Apagar…', disabled: !sysActions.canPowerOff, action: () => sysActions.activatePowerOff()},
             {separator: true},
+            {label: 'Iniciar protector de pantalla', shortcut: 'Super+Alt+S', action: () => this._callbacks?.startScreensaver?.()},
             {label: 'Bloquear pantalla', shortcut: 'Super+L', disabled: !sysActions.canLockScreen, action: () => sysActions.activateLockScreen()},
             {label: 'Cerrar sesión…', disabled: !sysActions.canLogout, action: () => sysActions.activateLogout()},
         ];
@@ -1869,6 +1950,7 @@ export class WinOsTopBar {
         this._syncNativeIndicators(enabled);
 
         if (!enabled) {
+            this._weather?.setConsumerActive('topbar', false);
             this._cascadeMenu?.close();
             this._setBarAutoHidden(false);
             this._syncEdgeTrigger();
@@ -1947,6 +2029,15 @@ export class WinOsTopBar {
         this._enabled = false;
         this._cancelEdgeReveal();
         this._cancelHideGrace();
+        this._weather?.setConsumerActive('topbar', false);
+        if (this._unsubWeather) {
+            this._unsubWeather();
+            this._unsubWeather = null;
+        }
+        this._weather = null;
+        this._weatherGlyph = null;
+        this._weatherTempLabel = null;
+
         this._stopClockTimer();
 
         if (this._metricsTimerId) {

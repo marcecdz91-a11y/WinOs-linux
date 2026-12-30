@@ -25,6 +25,14 @@ export const WIDGET_CATALOG = Object.freeze([
         defaultSize: 0,
     }),
     Object.freeze({
+        type: 'weather',
+        title: 'Tiempo',
+        description: 'Temperatura actual, lluvia y pronóstico horario y diario (Open-Meteo).',
+        icon: 'weather-clear-symbolic',
+        sizes: Object.freeze([0, 1, 2]),
+        defaultSize: 1,
+    }),
+    Object.freeze({
         type: 'system',
         title: 'Sistema y batería',
         description: 'Anillos en vivo de CPU, memoria RAM y nivel de batería local.',

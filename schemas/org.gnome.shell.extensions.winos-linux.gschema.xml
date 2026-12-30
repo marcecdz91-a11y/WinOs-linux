@@ -314,6 +314,160 @@
       <description>Anotación guardada localmente en GSettings sin telemetría ni sincronización en red.</description>
     </key>
 
+    <!-- Tiempo / Clima (Fase 4 — Open-Meteo sin API key) -->
+    <key name="weather-city" type="s">
+      <default>''</default>
+      <summary>Ciudad para el tiempo</summary>
+      <description>Nombre de la ciudad mostrada en el widget Tiempo y la barra superior (vacío usa la ciudad local por zona horaria).</description>
+    </key>
+
+    <key name="weather-lat" type="d">
+      <range min="-90.0" max="90.0"/>
+      <default>0.0</default>
+      <summary>Latitud de ubicación del tiempo</summary>
+      <description>Latitud decimal para consultar Open-Meteo sin enviar datos personales.</description>
+    </key>
+
+    <key name="weather-lon" type="d">
+      <range min="-180.0" max="180.0"/>
+      <default>0.0</default>
+      <summary>Longitud de ubicación del tiempo</summary>
+      <description>Longitud decimal para consultar Open-Meteo sin enviar datos personales.</description>
+    </key>
+
+    <key name="weather-unit" type="s">
+      <choices>
+        <choice value="c"/>
+        <choice value="f"/>
+      </choices>
+      <default>'c'</default>
+      <summary>Unidad de temperatura</summary>
+      <description>Elige entre grados Celsius (°C) o Fahrenheit (°F).</description>
+    </key>
+
+    <key name="weather-refresh-minutes" type="i">
+      <range min="15" max="60"/>
+      <default>20</default>
+      <summary>Intervalo de actualización del tiempo (minutos)</summary>
+      <description>Frecuencia en minutos entre consultas a Open-Meteo mientras el widget o ícono de Clima esté activo.</description>
+    </key>
+
+    <key name="weather-refresh-trigger" type="i">
+      <default>0</default>
+      <summary>Disparador manual de actualización del tiempo</summary>
+      <description>Contador interno incrementado al solicitar una actualización inmediata desde Preferencias.</description>
+    </key>
+
+    <key name="weather-cache-json" type="s">
+      <default>''</default>
+      <summary>Caché local del tiempo</summary>
+      <description>Última respuesta local de Open-Meteo para mostrar datos en modo sin conexión.</description>
+    </key>
+
+    <!-- Protector de pantalla Wayland (Fase 4) -->
+    <key name="screensaver-enabled" type="b">
+      <default>false</default>
+      <summary>Activar protector de pantalla por inactividad</summary>
+      <description>Inicia automáticamente el protector de pantalla tras el tiempo de espera configurado.</description>
+    </key>
+
+    <key name="screensaver-idle-minutes" type="i">
+      <range min="1" max="120"/>
+      <default>5</default>
+      <summary>Tiempo de espera de inactividad (minutos)</summary>
+      <description>Minutos sin actividad antes de activar el protector de pantalla.</description>
+    </key>
+
+    <key name="screensaver-style" type="s">
+      <choices>
+        <choice value="drift"/>
+        <choice value="arabesque"/>
+        <choice value="clock"/>
+        <choice value="standby"/>
+        <choice value="wallpaper"/>
+      </choices>
+      <default>'drift'</default>
+      <summary>Estilo del protector de pantalla</summary>
+      <description>Escena visual del protector de pantalla (Deriva, Arabesco, Reloj, En reposo o Fondo de pantalla).</description>
+    </key>
+
+    <key name="screensaver-show-clock" type="b">
+      <default>true</default>
+      <summary>Mostrar reloj en el protector de pantalla</summary>
+      <description>Muestra la hora sobre los estilos Deriva, Arabesco y Fondo de pantalla.</description>
+    </key>
+
+    <key name="screensaver-show-date" type="b">
+      <default>true</default>
+      <summary>Mostrar fecha en el protector de pantalla</summary>
+      <description>Muestra la fecha actual en español junto al reloj del protector de pantalla.</description>
+    </key>
+
+    <key name="screensaver-show-seconds" type="b">
+      <default>false</default>
+      <summary>Mostrar segundos en el reloj del protector</summary>
+      <description>Incluye los segundos en la hora mostrada por el protector de pantalla.</description>
+    </key>
+
+    <key name="screensaver-clock-24h" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="24h"/>
+        <choice value="12h"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>Formato horario del protector de pantalla</summary>
+      <description>Elige entre el ajuste del sistema, 24 horas o 12 horas (AM/PM).</description>
+    </key>
+
+    <key name="screensaver-speed" type="i">
+      <range min="30" max="250"/>
+      <default>100</default>
+      <summary>Velocidad de animación del protector (%)</summary>
+      <description>Porcentaje de velocidad para las animaciones procedurales del protector de pantalla.</description>
+    </key>
+
+    <key name="screensaver-standby-night" type="s">
+      <choices>
+        <choice value="off"/>
+        <choice value="auto"/>
+        <choice value="on"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>Modo nocturno rojo (StandBy)</summary>
+      <description>Tinte rojo suave para baja luminosidad nocturna en el estilo En reposo (StandBy).</description>
+    </key>
+
+    <key name="screensaver-pause-fullscreen" type="b">
+      <default>true</default>
+      <summary>Pausar protector en pantalla completa</summary>
+      <description>Evita activar el protector automáticamente mientras haya videos o presentaciones en pantalla completa.</description>
+    </key>
+
+    <key name="screensaver-lock-on-exit" type="b">
+      <default>false</default>
+      <summary>Bloquear pantalla al salir del protector</summary>
+      <description>Bloquea la sesión de GNOME al salir de una activación por inactividad (no bloquea durante la vista previa).</description>
+    </key>
+
+    <key name="screensaver-image-path" type="s">
+      <default>''</default>
+      <summary>Imagen local para el estilo Fondo de pantalla</summary>
+      <description>Ruta opcional a una imagen local para el protector; si está vacía se usa el fondo de pantalla actual.</description>
+    </key>
+
+    <key name="screensaver-preview-trigger" type="i">
+      <default>0</default>
+      <summary>Disparador de vista previa del protector</summary>
+      <description>Contador interno incrementado al pulsar Probar ahora en Preferencias.</description>
+    </key>
+
+    <key name="toggle-screensaver" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;s']</default>
+      <summary>Atajo para iniciar el protector de pantalla</summary>
+      <description>Combinación de teclas para lanzar la vista previa del protector de pantalla.</description>
+    </key>
+
     <!-- Apariencia (Liquid Glass) -->
     <key name="glass-style-mode" type="s">
       <choices>

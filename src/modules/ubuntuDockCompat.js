@@ -16,8 +16,61 @@ const NATIVE_DOCK_UUIDS = [
     'dash-to-dock@micxgx.gmail.com',
 ];
 
+let _pendingDeferredRestoreId = 0;
+
+function _cancelPendingDeferredRestore() {
+    if (_pendingDeferredRestoreId) {
+        GLib.source_remove(_pendingDeferredRestoreId);
+        _pendingDeferredRestoreId = 0;
+    }
+}
+
+// En GNOME Shell 50, ExtensionManager.disableExtension() lee disabled-extensions
+// antes de actualizar enabled-extensions y lo vuelve a escribir tras ejecutar
+// disable(), sobrescribiendo cualquier cambio sincrono hecho dentro de disable().
+// Esta limpieza puntual de un unico tick (sin referencias a la extension) elimina
+// el dock nativo de disabled-extensions justo al terminar disableExtension().
+function _scheduleDeferredDockRestore(uuids) {
+    if (!Array.isArray(uuids) || uuids.length === 0)
+        return;
+
+    _cancelPendingDeferredRestore();
+    const targetUuids = [...uuids];
+
+    _pendingDeferredRestoreId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        _pendingDeferredRestoreId = 0;
+        try {
+            const shellSettings = new Gio.Settings({schema_id: 'org.gnome.shell'});
+            const enabled = shellSettings.get_strv('enabled-extensions');
+            const disabled = shellSettings.get_strv('disabled-extensions');
+            const winOsActive = !shellSettings.get_boolean('disable-user-extensions') &&
+                enabled.includes(UUID) && !disabled.includes(UUID);
+            if (winOsActive)
+                return GLib.SOURCE_REMOVE;
+
+            const filteredDisabled = disabled.filter(id => !targetUuids.includes(id));
+            if (filteredDisabled.length !== disabled.length)
+                shellSettings.set_strv('disabled-extensions', filteredDisabled);
+
+            for (const dockUuid of targetUuids) {
+                try {
+                    const ext = Main.extensionManager?.lookup(dockUuid);
+                    if (ext && ext.state !== ExtensionState.ACTIVE && ext.state !== ExtensionState.ENABLED)
+                        Main.extensionManager.enableExtension(dockUuid);
+                } catch (_e) {
+                    // Ignorar si la extension nativa no esta disponible.
+                }
+            }
+        } catch (_e) {
+            // Ignorar durante cierre de sesion.
+        }
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
 export class UbuntuDockCompat {
     constructor(settings, logDebug) {
+        _cancelPendingDeferredRestore();
         this._settings = settings;
         this._shellSettings = new Gio.Settings({schema_id: 'org.gnome.shell'});
         this._logDebug = logDebug ?? (() => {});
@@ -146,7 +199,7 @@ export class UbuntuDockCompat {
         }
     }
 
-    restore() {
+    restore(deferShellCleanup = false) {
         if (this._idleId) {
             GLib.source_remove(this._idleId);
             this._idleId = 0;
@@ -166,9 +219,17 @@ export class UbuntuDockCompat {
         if (toRestore.size === 0)
             return;
 
+        const restoreList = Array.from(toRestore);
         this._restoring = true;
         try {
-            for (const uuid of toRestore) {
+            if (this._shellSettings) {
+                const disabled = this._shellSettings.get_strv('disabled-extensions');
+                const filtered = disabled.filter(id => !toRestore.has(id));
+                if (filtered.length !== disabled.length)
+                    this._shellSettings.set_strv('disabled-extensions', filtered);
+            }
+
+            for (const uuid of restoreList) {
                 try {
                     const ext = Main.extensionManager?.lookup(uuid);
                     if (ext) {
@@ -190,6 +251,9 @@ export class UbuntuDockCompat {
         } catch (_e) {
             // Ignorar en apagado de sesión.
         }
+
+        if (deferShellCleanup)
+            _scheduleDeferredDockRestore(restoreList);
     }
 
     destroy() {
@@ -203,7 +267,7 @@ export class UbuntuDockCompat {
         // conservar el dock nativo oculto para evitar bucles; restaurar siempre al desactivar de verdad.
         const isTransientDisable = this._shouldHide() && this._isExtensionStillEnabledInShell();
         if (!isTransientDisable)
-            this.restore();
+            this.restore(true);
 
         this._destroyed = true;
         this._settings = null;

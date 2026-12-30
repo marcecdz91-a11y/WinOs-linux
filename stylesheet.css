@@ -119,6 +119,16 @@
     color: rgba(240, 246, 255, 0.92);
 }
 
+.winos-topbar-weather-box {
+    spacing: 4px;
+}
+
+.winos-topbar-weather-temp {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+}
+
 /* ---------- Menú en cascada Liquid Glass ---------- */
 .winos-cascade-backdrop {
     background-color: rgba(0, 0, 0, 0.0);
@@ -1291,4 +1301,9 @@
 
 .winos-widget-gallery-add-btn:hover {
     background-color: rgba(10, 132, 255, 0.96);
+}
+
+/* ---------- Protector de pantalla Wayland (Fase 4) ---------- */
+.winos-screensaver-host {
+    background-color: #000000;
 }
