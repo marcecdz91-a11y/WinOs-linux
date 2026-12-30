@@ -7,6 +7,7 @@ import {WinOsDock} from './src/modules/dock.js';
 import {WinOsDynamicIsland} from './src/modules/dynamicIsland.js';
 import {WinOsTopBar} from './src/modules/topBar.js';
 import {UbuntuDockCompat} from './src/modules/ubuntuDockCompat.js';
+import {WinOsDesktopWidgets} from './src/modules/widgets.js';
 
 const TOPBAR_KEYS = new Set([
     'show-indicator',
@@ -73,10 +74,29 @@ const ISLAND_KEYS = new Set([
 const CC_KEYS = new Set([
     'control-center-enabled',
     'cc-hide-unavailable-hardware',
+    'cc-enabled-controls',
     'topbar-enabled',
     'topbar-height',
     'dock-enabled',
     'reduce-motion',
+    'glass-style-mode',
+    'glass-live-blur',
+    'glass-blur-strength',
+    'glass-opacity',
+    'glass-rim-enabled',
+]);
+
+const WIDGETS_KEYS = new Set([
+    'widgets-enabled',
+    'widgets-hidden',
+    'widgets-layout',
+    'widget-clock-enabled',
+    'widget-clock-24h',
+    'widget-system-enabled',
+    'widget-quick-note-text',
+    'topbar-enabled',
+    'topbar-height',
+    'dock-enabled',
     'glass-style-mode',
     'glass-live-blur',
     'glass-blur-strength',
@@ -125,6 +145,9 @@ export default class WinOsLinuxExtension extends Extension {
             playPauseMedia: () => this._mpris?.playPause?.(),
             getClockAnchorRect: () => this._topBar?.getClockAnchorRect?.() ?? null,
             openNativeNotifications: () => this._topBar?.openNativeDateMenu(),
+            openWidgetsEditor: () => this._widgets?.enterEditMode?.(),
+            toggleWidgetsHidden: () => this._widgets?.toggleHidden?.(),
+            areWidgetsHidden: () => this._widgets?.isHidden ?? false,
         };
 
         this._topBar = new WinOsTopBar(this, this._settings, callbacks, logDebug);
@@ -132,27 +155,34 @@ export default class WinOsLinuxExtension extends Extension {
         this._island = new WinOsDynamicIsland(this, this._settings, this._mpris, callbacks, logDebug);
         this._controlCenter = new WinOsControlCenter(this, this._settings, this._mpris, callbacks, logDebug);
         this._calendar = new WinOsCalendarPopover(this, this._settings, callbacks, logDebug);
+        this._widgets = new WinOsDesktopWidgets(this, this._settings, this._mpris, callbacks, logDebug);
 
         this._topBar.enable();
         this._dock.enable();
         this._island.enable();
         this._controlCenter.enable();
         this._calendar.enable();
+        this._widgets.enable();
         this._ubuntuDockCompat.sync();
 
         this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
             this._onSettingChanged(key);
         });
 
-        this._logDebug('WinOs-linux habilitada correctamente (Fase 2).');
+        this._logDebug('WinOs-linux habilitada correctamente (Fase 3).');
     }
 
     disable() {
-        this._logDebug('Deshabilitando WinOs-linux (Fase 2).');
+        this._logDebug('Deshabilitando WinOs-linux (Fase 3).');
 
         if (this._settings && this._settingsChangedId) {
             this._settings.disconnect(this._settingsChangedId);
             this._settingsChangedId = 0;
+        }
+
+        if (this._widgets) {
+            this._widgets.destroy();
+            this._widgets = null;
         }
 
         if (this._calendar) {
@@ -214,6 +244,9 @@ export default class WinOsLinuxExtension extends Extension {
 
         if (CALENDAR_KEYS.has(key))
             this._calendar?.applySettings();
+
+        if (WIDGETS_KEYS.has(key))
+            this._widgets?.applySettings(key);
     }
 
     _logDebug(message) {

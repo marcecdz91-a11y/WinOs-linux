@@ -6,10 +6,23 @@ import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import {
+    CC_CONTROLS_CATALOG,
+    CC_DEFAULT_CONTROLS,
+    normalizeCcControls,
+} from './src/core/ccCatalog.js';
+import {
     TOPBAR_CATEGORIES,
     TOPBAR_DEFAULT_ITEMS,
     normalizeTopBarItems,
 } from './src/core/topBarCatalog.js';
+import {
+    WIDGET_CATALOG,
+    WIDGET_SIZES,
+    buildDefaultWidgetsLayout,
+    nextWidgetId,
+    parseWidgetsLayout,
+    serializeWidgetsLayout,
+} from './src/core/widgetsCatalog.js';
 
 export default class WinOsLinuxPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -23,8 +36,8 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         window.add(this._buildGeneralPage(settings));
         window.add(this._buildDockPage(settings, signalCleanup));
         window.add(this._buildTopBarPage(settings, signalCleanup));
-        window.add(this._buildDynamicIslandPage(settings));
-        window.add(this._buildWidgetsPage(settings));
+        window.add(this._buildDynamicIslandPage(settings, signalCleanup));
+        window.add(this._buildWidgetsPage(settings, signalCleanup));
         window.add(this._buildAppearancePage(settings, signalCleanup));
 
         let initialPage = GLib.getenv('WINOS_PREFS_PAGE');
@@ -112,8 +125,8 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         });
 
         const statusGroup = new Adw.PreferencesGroup({
-            title: 'WinOs-linux · Fase 2',
-            description: 'Barra superior, Dock flotante, Dynamic Island y Centro de Control Liquid Glass.',
+            title: 'WinOs-linux · Fase 3',
+            description: 'Barra superior, Dock flotante, Dynamic Island, Centro de Control flotante y Widgets de escritorio.',
         });
 
         const menuHintRow = new Adw.ActionRow({
@@ -157,7 +170,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
 
         const versionRow = new Adw.ActionRow({
             title: 'Versión instalada',
-            subtitle: `${this.metadata['version-name'] ?? '0.3.0'} · ${this.metadata.uuid}`,
+            subtitle: `${this.metadata['version-name'] ?? '0.4.0'} · ${this.metadata.uuid}`,
         });
         versionRow.add_prefix(new Gtk.Image({
             icon_name: 'dialog-information-symbolic',
@@ -467,7 +480,7 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         return page;
     }
 
-    _buildDynamicIslandPage(settings) {
+    _buildDynamicIslandPage(settings, signalCleanup) {
         const page = new Adw.PreferencesPage({
             name: 'island',
             title: 'Dynamic Island',
@@ -542,23 +555,92 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         page.add(islandGroup);
 
         const ccGroup = new Adw.PreferencesGroup({
-            title: 'Centro de Control Liquid Glass',
-            description: 'Panel rápido en cuadrícula de 4 columnas accesible desde la barra superior o Super+Alt+C.',
+            title: 'Centro de Control flotante Liquid Glass',
+            description: 'Cápsulas flotantes individuales accesibles desde la barra superior o Super+Alt+C.',
         });
 
         ccGroup.add(this._bindSwitch(
             settings,
             'control-center-enabled',
             'Activar Centro de Control',
-            'Añade el botón Liquid Glass a la barra superior manteniendo funcional el menú de sistema.'
+            'Muestra las cápsulas flotantes Liquid Glass al pulsar el ícono de Control en la barra.'
         ));
 
         ccGroup.add(this._bindSwitch(
             settings,
             'cc-hide-unavailable-hardware',
             'Ocultar hardware no disponible',
-            'Oculta por defecto Bluetooth o Brillo cuando el equipo o VM no expone ese hardware.'
+            'Oculta Bluetooth, Modo avión o Brillo cuando el equipo o VM no expone ese hardware.'
         ));
+
+        const ccExpander = new Adw.ExpanderRow({
+            title: 'Controles visibles del Centro de Control',
+            subtitle: '',
+        });
+        ccExpander.add_prefix(new Gtk.Image({
+            icon_name: 'emblem-system-symbolic',
+        }));
+
+        const ccRows = [];
+        let syncingCc = false;
+        const syncCcSwitches = () => {
+            syncingCc = true;
+            try {
+                const enabledSet = new Set(normalizeCcControls(settings.get_strv('cc-enabled-controls')));
+                let count = 0;
+                for (const entry of ccRows) {
+                    const isOn = enabledSet.has(entry.id);
+                    if (isOn)
+                        count += 1;
+                    if (entry.row.active !== isOn)
+                        entry.row.active = isOn;
+                }
+                ccExpander.subtitle = `${count} de ${ccRows.length} controles activos`;
+            } finally {
+                syncingCc = false;
+            }
+        };
+
+        for (const item of CC_CONTROLS_CATALOG) {
+            const sw = new Adw.SwitchRow({
+                title: item.label,
+                subtitle: item.description,
+            });
+            sw.add_prefix(new Gtk.Image({icon_name: item.icon}));
+            sw.connect('notify::active', () => {
+                if (syncingCc)
+                    return;
+                const set = new Set(normalizeCcControls(settings.get_strv('cc-enabled-controls')));
+                if (sw.active)
+                    set.add(item.id);
+                else
+                    set.delete(item.id);
+                settings.set_strv('cc-enabled-controls', normalizeCcControls([...set]));
+            });
+            ccExpander.add_row(sw);
+            ccRows.push({id: item.id, row: sw});
+        }
+
+        syncCcSwitches();
+        signalCleanup.push({
+            obj: settings,
+            id: settings.connect('changed::cc-enabled-controls', syncCcSwitches),
+        });
+        ccGroup.add(ccExpander);
+
+        const ccResetRow = new Adw.ActionRow({
+            title: 'Restaurar controles del Centro de Control',
+            subtitle: 'Vuelve al conjunto por defecto de cápsulas y deslizadores.',
+        });
+        const ccResetBtn = new Gtk.Button({
+            label: 'Restaurar',
+            valign: Gtk.Align.CENTER,
+        });
+        ccResetBtn.connect('clicked', () => {
+            settings.set_strv('cc-enabled-controls', [...CC_DEFAULT_CONTROLS]);
+        });
+        ccResetRow.add_suffix(ccResetBtn);
+        ccGroup.add(ccResetRow);
 
         const shortcutsRow = new Adw.ActionRow({
             title: 'Atajos de teclado rápidos',
@@ -573,40 +655,149 @@ export default class WinOsLinuxPreferences extends ExtensionPreferences {
         return page;
     }
 
-    _buildWidgetsPage(settings) {
+    _buildWidgetsPage(settings, signalCleanup) {
         const page = new Adw.PreferencesPage({
             name: 'widgets',
             title: 'Widgets',
             icon_name: 'application-x-addon-symbolic',
         });
 
-        const group = new Adw.PreferencesGroup({
-            title: 'Widgets compactos (Fase 3)',
-            description: 'Módulos translúcidos de escritorio (reloj Apple de 60 marcas, calendario y clima) previstos para Fase 3.',
+        const mainGroup = new Adw.PreferencesGroup({
+            title: 'Widgets compactos de escritorio',
+            description: 'Flotan en la capa de escritorio bajo las ventanas, sin robar foco y 100 % reversibles.',
         });
 
-        group.add(this._bindSwitch(
+        mainGroup.add(this._bindSwitch(
             settings,
             'widgets-enabled',
-            'Activar widgets compactos',
-            'Permite mostrar widgets translúcidos en el escritorio o panel.'
+            'Activar widgets de escritorio',
+            'Muestra los widgets Liquid Glass sobre el fondo de pantalla.'
         ));
 
-        group.add(this._bindSwitch(
+        mainGroup.add(this._bindSwitch(
+            settings,
+            'widgets-hidden',
+            'Ocultar widgets temporalmente',
+            'Esconde los widgets sin borrar sus posiciones ni tamaños guardados.'
+        ));
+
+        mainGroup.add(this._bindSwitch(
             settings,
             'widget-clock-enabled',
-            'Widget de reloj y fecha',
-            'Reloj compacto estilo Apple de 60 marcas y calendario en español.'
+            'Reloj estilo Apple de 60 marcas',
+            'Muestra los widgets de reloj con 60 marcas perimetrales de segundos.'
         ));
 
-        group.add(this._bindSwitch(
+        mainGroup.add(this._bindCombo(
+            settings,
+            'widget-clock-24h',
+            'Formato horario del reloj',
+            'Elige entre el ajuste del sistema, 24 horas o 12 horas (AM/PM).',
+            [
+                {value: 'auto', label: 'Automático (sistema)'},
+                {value: '24h', label: '24 horas'},
+                {value: '12h', label: '12 horas (AM/PM)'},
+            ],
+            signalCleanup
+        ));
+
+        mainGroup.add(this._bindSwitch(
             settings,
             'widget-system-enabled',
-            'Widget de rendimiento local',
-            'Indicador compacto de uso de CPU y memoria RAM sin servicios externos.'
+            'Monitor de sistema y batería',
+            'Anillos locales de CPU, memoria RAM y nivel de batería sin servicios externos.'
         ));
 
-        page.add(group);
+        page.add(mainGroup);
+
+        const noteGroup = new Adw.PreferencesGroup({
+            title: 'Nota rápida local',
+            description: 'Se guarda solo en GSettings local (cero telemetría) y se refleja en vivo.',
+        });
+
+        const noteRow = new Adw.EntryRow({
+            title: 'Texto de Nota rápida',
+        });
+        settings.bind('widget-quick-note-text', noteRow, 'text', Gio.SettingsBindFlags.DEFAULT);
+        noteGroup.add(noteRow);
+        page.add(noteGroup);
+
+        const galleryGroup = new Adw.PreferencesGroup({
+            title: 'Añadir o restaurar widgets',
+            description: 'También puedes pulsar «Editar widgets…» en el menú WinOs para arrastrar y redimensionar.',
+        });
+
+        const countRow = new Adw.ActionRow({
+            title: 'Widgets en el escritorio',
+            subtitle: '',
+        });
+        countRow.add_prefix(new Gtk.Image({icon_name: 'view-grid-symbolic'}));
+
+        const syncWidgetSummary = () => {
+            const items = parseWidgetsLayout(settings.get_string('widgets-layout'));
+            countRow.subtitle = items.length === 0
+                ? 'Sin widgets añadidos (usa los botones inferiores o «Restaurar»).'
+                : `${items.length} widgets configurados en la cuadrícula de escritorio.`;
+        };
+        syncWidgetSummary();
+        signalCleanup.push({
+            obj: settings,
+            id: settings.connect('changed::widgets-layout', syncWidgetSummary),
+        });
+        galleryGroup.add(countRow);
+
+        for (const spec of WIDGET_CATALOG) {
+            const row = new Adw.ActionRow({
+                title: spec.title,
+                subtitle: spec.description,
+            });
+            row.add_prefix(new Gtk.Image({icon_name: spec.icon}));
+
+            const btnBox = new Gtk.Box({
+                orientation: Gtk.Orientation.HORIZONTAL,
+                spacing: 6,
+                valign: Gtk.Align.CENTER,
+            });
+            for (const sz of spec.sizes) {
+                const btn = new Gtk.Button({
+                    label: `+ ${WIDGET_SIZES[sz].label}`,
+                });
+                btn.connect('clicked', () => {
+                    const list = parseWidgetsLayout(settings.get_string('widgets-layout'));
+                    const offset = list.length * 18;
+                    list.push({
+                        id: nextWidgetId(spec.type, list),
+                        type: spec.type,
+                        size: sz,
+                        x: 20 + (offset % 240),
+                        y: 44 + (offset % 180),
+                    });
+                    if (settings.get_boolean('widgets-hidden'))
+                        settings.set_boolean('widgets-hidden', false);
+                    settings.set_string('widgets-layout', serializeWidgetsLayout(list));
+                });
+                btnBox.append(btn);
+            }
+            row.add_suffix(btnBox);
+            galleryGroup.add(row);
+        }
+
+        const resetRow = new Adw.ActionRow({
+            title: 'Restaurar distribución predeterminada',
+            subtitle: 'Coloca Calendario (1×1), Reloj 60 marcas (1×1) y Sistema y batería (2×1).',
+        });
+        const resetBtn = new Gtk.Button({
+            label: 'Restaurar',
+            valign: Gtk.Align.CENTER,
+        });
+        resetBtn.connect('clicked', () => {
+            settings.set_boolean('widgets-hidden', false);
+            settings.set_string('widgets-layout', serializeWidgetsLayout(buildDefaultWidgetsLayout()));
+        });
+        resetRow.add_suffix(resetBtn);
+        galleryGroup.add(resetRow);
+
+        page.add(galleryGroup);
         return page;
     }
 

@@ -1335,8 +1335,10 @@ export class WinOsTopBar {
             this._toggleSystemBool('org.gnome.desktop.a11y.applications', 'screen-keyboard-enabled');
             return;
         case 'weather':
-        case 'cc:widgets':
             this._openPrefsAtPage('widgets');
+            return;
+        case 'cc:widgets':
+            this._callbacks?.openWidgetsEditor?.();
             return;
         default:
             this._callbacks?.toggleControlCenter?.();
@@ -1408,6 +1410,8 @@ export class WinOsTopBar {
 
         const autoHideDock = this._settings?.get_string('dock-hide-mode') !== 'always';
         const customIcons = !isDefaultTopBarSet(this._getEnabledItems());
+        const widgetsHidden = this._callbacks?.areWidgetsHidden?.() ??
+            (this._settings?.get_boolean('widgets-hidden') ?? false);
         const sysActions = SystemActions.getDefault();
 
         const buildPinAppSubmenu = () => {
@@ -1438,8 +1442,12 @@ export class WinOsTopBar {
             {label: 'Todas las apps', action: () => this._callbacks?.toggleStartLauncher?.()},
             {separator: true},
             {label: 'Ajustes de WinOs…', action: () => this._openPrefsAtPage('general')},
-            {label: 'Editar widgets… (Fase 3)', disabled: true},
-            {label: 'Ocultar widgets (Fase 3)', disabled: true},
+            {label: 'Editar widgets…', action: () => this._callbacks?.openWidgetsEditor?.()},
+            {
+                label: widgetsHidden ? 'Mostrar widgets' : 'Ocultar widgets',
+                checked: widgetsHidden,
+                action: () => this._callbacks?.toggleWidgetsHidden?.(),
+            },
             {label: 'Siguiente fondo', action: () => this._nextWallpaper()},
             {
                 label: 'Ocultar Dock automáticamente',

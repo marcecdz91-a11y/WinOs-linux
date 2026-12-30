@@ -1,8 +1,7 @@
-// Centro de Control Liquid Glass de WinOs-linux (Fase 2).
-// Cuadrícula de 4 columnas (64 px por unidad, 12 px de separación, 292 px de rejilla interior,
-// CardRadius = 26 px) con RoundedBlurBackdrop + GlassRimOverlay (Soft = 0.35),
-// conectado a NetworkManager, GnomeBluetooth/Rfkill, GSettings del sistema,
-// Volume.getMixerControl(), Main.brightnessManager, MprisController y SystemActions.
+// Centro de Control flotante Liquid Glass de WinOs-linux (Fase 3 — paridad 100 % con ..\WinOs).
+// Sin recuadro exterior envolvente: cada cápsula de control, cada deslizador, la tarjeta
+// multimedia opcional y la píldora inferior «Editar controles» flotan individualmente sobre
+// el escritorio con su propio RoundedBlurBackdrop (SDF GLSL) y GlassRimOverlay.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -13,11 +12,15 @@ import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
-import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
+import {
+    CC_CONTROLS_CATALOG,
+    CC_DEFAULT_CONTROLS,
+    normalizeCcControls,
+} from '../core/ccCatalog.js';
 import {
     RoundedBlurBackdrop,
     attachGlassRim,
@@ -34,6 +37,10 @@ import {
 const RFKILL_BUS = 'org.gnome.SettingsDaemon.Rfkill';
 const RFKILL_PATH = '/org/gnome/SettingsDaemon/Rfkill';
 const RFKILL_IFACE = 'org.gnome.SettingsDaemon.Rfkill';
+
+const POWER_PROFILES_BUS = 'org.freedesktop.UPower.PowerProfiles';
+const POWER_PROFILES_PATH = '/org/freedesktop/UPower/PowerProfiles';
+const POWER_PROFILES_IFACE = 'org.freedesktop.UPower.PowerProfiles';
 
 function unpackVariant(value) {
     if (value === null || value === undefined)
@@ -59,14 +66,33 @@ function tryOpenSettingsPanel(panelName) {
             return;
         }
     } catch (_e) {
-        // Usar respaldo por comando si la acción D-Bus no está disponible.
+        // Respaldo por binario.
     }
     try {
         const argv = panelName ? ['gnome-control-center', panelName] : ['gnome-control-center'];
         GLib.spawn_async(null, argv, null, GLib.SpawnFlags.SEARCH_PATH, null);
     } catch (_e) {
-        // Ignorar si gnome-control-center no está instalado.
+        // Ignorar si gnome-control-center no está disponible.
     }
+}
+
+function findLocalSendApp() {
+    const appSystem = Shell.AppSystem.get_default();
+    const candidates = [
+        'org.localsend.localsend_app.desktop',
+        'localsend_app.desktop',
+        'localsend.desktop',
+    ];
+    for (const id of candidates) {
+        const app = appSystem.lookup_app(id);
+        if (app)
+            return {app, bin: null};
+    }
+    for (const bin of ['localsend_app', 'localsend']) {
+        if (GLib.find_program_in_path(bin))
+            return {app: null, bin};
+    }
+    return null;
 }
 
 export class WinOsControlCenter {
@@ -79,6 +105,7 @@ export class WinOsControlCenter {
 
         this._enabled = false;
         this._isOpen = false;
+        this._editMode = false;
         this._keybindingAdded = false;
         this._cancellable = null;
         this._signals = [];
@@ -96,6 +123,11 @@ export class WinOsControlCenter {
         this._rfkillProxy = null;
         this._rfkillChangedId = 0;
 
+        this._powerProfilesProxy = null;
+        this._powerProfilesChangedId = 0;
+        this._activePowerProfile = 'balanced';
+        this._hasPowerSaver = false;
+
         this._mixer = null;
         this._mixerSink = null;
         this._mixerSignals = [];
@@ -109,45 +141,23 @@ export class WinOsControlCenter {
         this._brightnessScaleId = 0;
         this._syncingBrightness = false;
 
-        this._systemActions = null;
         this._unsubMpris = null;
         this._pollingMedia = false;
+        this._mediaSnap = null;
 
-        // Actores
+        // Contenedor raíz transparente (SIN caja ni marco exterior)
         this._backdrop = null;
-        this._shellContainer = null;
-        this._blurBackdrop = null;
-        this._panel = null;
-        this._rim = null;
-        this._scrollView = null;
-        this._grid = null;
+        this._stage = null;
+        this._floatingCards = []; // [{container, surface, blurBackdrop, rim, radius, x, y, w, h, variant, isWhite}]
 
-        // Tiles y controles
-        this._wifiTile = null;
-        this._btTile = null;
-        this._darkTile = null;
-        this._dndTile = null;
-        this._nightTile = null;
-        this._glassTile = null;
-
-        this._brightnessCard = null;
+        // Referencias activas reconstruidas dinámicamente según cc-enabled-controls
+        this._tileRefs = new Map();
         this._brightnessSlider = null;
-        this._brightnessStatusLabel = null;
-
-        this._volumeIcon = null;
+        this._brightnessValueLabel = null;
         this._volumeSlider = null;
         this._volumePctLabel = null;
-
-        this._mediaArtIcon = null;
-        this._mediaTitleLabel = null;
-        this._mediaArtistLabel = null;
-        this._mediaPrevBtn = null;
-        this._mediaPlayBtn = null;
-        this._mediaPlayIcon = null;
-        this._mediaNextBtn = null;
-
-        this._blurChipBtn = null;
-        this._powerButtons = {};
+        this._volumeMuteIcon = null;
+        this._mediaRefs = null;
     }
 
     get isOpen() {
@@ -160,22 +170,22 @@ export class WinOsControlCenter {
         this._enabled = true;
         this._cancellable = new Gio.Cancellable();
 
-        this._buildActors();
+        this._buildRootActors();
         this._initSystemGSettings();
         this._initNetworkManager();
-        this._initBluetooth();
+        this._initBluetoothAndRfkill();
+        this._initPowerProfiles();
         this._initVolume();
         this._initBrightness();
         this._initMpris();
-        this._initSystemActions();
         this._connectShellSignals();
         this._registerKeybinding();
 
         this.applySettings();
-        this._logDebug('Centro de Control WinOs habilitado.');
+        this._logDebug('Centro de Control flotante WinOs habilitado.');
     }
 
-    _buildActors() {
+    _buildRootActors() {
         this._backdrop = new St.Widget({
             reactive: true,
             visible: false,
@@ -191,544 +201,857 @@ export class WinOsControlCenter {
         Main.uiGroup.add_child(this._backdrop);
         this._backdrop.hide();
 
-        this._shellContainer = new St.Widget({
+        this._stage = new St.Widget({
             layout_manager: new Clutter.FixedLayout(),
-            reactive: true,
+            reactive: false,
+            can_focus: true,
             visible: false,
             clip_to_allocation: false,
+            style_class: 'winos-cc-stage',
         });
         this._signals.push({
-            obj: this._shellContainer,
-            id: this._shellContainer.connect('destroy', () => {
-                this._enabled = false;
-                this._isOpen = false;
-                this._shellContainer = null;
-                this._panel = null;
-                this._grid = null;
-                this._wifiTile = null;
-                this._btTile = null;
-                this._darkTile = null;
-                this._dndTile = null;
-                this._nightTile = null;
-                this._glassTile = null;
-            }),
-        });
-
-        this._blurBackdrop = new RoundedBlurBackdrop();
-        this._shellContainer.add_child(this._blurBackdrop.actor);
-
-        this._panel = new St.BoxLayout({
-            vertical: true,
-            reactive: true,
-            can_focus: true,
-            style_class: 'winos-cc-panel',
-        });
-        this._signals.push({
-            obj: this._panel,
-            id: this._panel.connect('key-press-event', (_actor, event) => {
+            obj: this._stage,
+            id: this._stage.connect('key-press-event', (_actor, event) => {
                 if (event.get_key_symbol() === Clutter.KEY_Escape) {
-                    this.close();
+                    if (this._editMode) {
+                        this._editMode = false;
+                        this._rebuildAndLayout();
+                    } else {
+                        this.close();
+                    }
                     return Clutter.EVENT_STOP;
                 }
                 return Clutter.EVENT_PROPAGATE;
             }),
         });
-        this._shellContainer.add_child(this._panel);
+        this._signals.push({
+            obj: this._stage,
+            id: this._stage.connect('destroy', () => {
+                this._enabled = false;
+                this._isOpen = false;
+                this._stage = null;
+                this._floatingCards = [];
+                this._tileRefs.clear();
+            }),
+        });
 
-        this._rim = attachGlassRim(this._shellContainer, this._panel, {
-            radius: CONTROL_CENTER.cardRadius,
-            opacity: CONTROL_CENTER.rimSoft,
+        Main.uiGroup.add_child(this._stage);
+        this._stage.hide();
+    }
+
+    // ---------- Fábrica de cápsulas flotantes individuales (cada una con su propio blur + rim) ----------
+
+    _clearFloatingCards() {
+        for (const card of this._floatingCards) {
+            try {
+                card.blurBackdrop?.destroy();
+            } catch (_e) {
+                // Ignorar.
+            }
+            if (card.container) {
+                try {
+                    if (card.container.get_parent() === this._stage)
+                        this._stage.remove_child(card.container);
+                    card.container.destroy();
+                } catch (_e) {
+                    // Ignorar.
+                }
+            }
+        }
+        this._floatingCards = [];
+        this._tileRefs.clear();
+        this._brightnessSlider = null;
+        this._brightnessValueLabel = null;
+        this._volumeSlider = null;
+        this._volumePctLabel = null;
+        this._volumeMuteIcon = null;
+        this._mediaRefs = null;
+    }
+
+    _createFloatingGlassHost(surfaceActor, {x, y, w, h, radius, variant = 'controlCenter', rimOpacity = CONTROL_CENTER.rimSoft, isAccent = false}) {
+        const container = new St.Widget({
+            layout_manager: new Clutter.FixedLayout(),
+            reactive: false,
+            clip_to_allocation: false,
+        });
+
+        const blurBackdrop = new RoundedBlurBackdrop();
+        container.add_child(blurBackdrop.actor);
+
+        surfaceActor.set_position(0, 0);
+        surfaceActor.set_size(w, h);
+        container.add_child(surfaceActor);
+
+        const rim = attachGlassRim(container, surfaceActor, {
+            radius,
+            opacity: rimOpacity,
             enabled: true,
         });
 
-        this._scrollView = new St.ScrollView({
-            style_class: 'winos-cc-scroll',
-            hscrollbar_policy: St.PolicyType.NEVER,
-            vscrollbar_policy: St.PolicyType.AUTOMATIC,
-            x_expand: true,
-            y_expand: true,
-        });
+        container.set_position(x, y);
+        container.set_size(w, h);
+        this._stage.add_child(container);
 
-        this._grid = new St.BoxLayout({
-            vertical: true,
-            style_class: 'winos-cc-grid',
-            x_expand: true,
-        });
-        this._scrollView.set_child(this._grid);
-        this._panel.add_child(this._scrollView);
-
-        this._buildGridContent();
-
-        Main.uiGroup.add_child(this._shellContainer);
-        this._shellContainer.hide();
+        const entry = {
+            container,
+            surface: surfaceActor,
+            blurBackdrop,
+            rim,
+            radius,
+            x,
+            y,
+            w,
+            h,
+            variant,
+            rimOpacity,
+            isWhite: false,
+            isAccent,
+        };
+        this._floatingCards.push(entry);
+        return entry;
     }
 
-    _createToggleTile({iconName, title, subtitle, whiteWhenActive = false, onClick}) {
+    _styleFloatingCard(card, stageScreenX, stageScreenY) {
+        if (!this._settings || !card?.surface)
+            return;
+
+        const styleMode = this._settings.get_string('glass-style-mode') || 'clear';
+        const opacityPct = this._settings.get_int('glass-opacity');
+        const liveBlurWanted = this._settings.get_boolean('glass-live-blur');
+        const blurStrength = this._settings.get_int('glass-blur-strength');
+        const rimEnabled = this._settings.get_boolean('glass-rim-enabled');
+
+        if (card.isAccent) {
+            card.blurBackdrop?.configure({enabled: false});
+            card.surface.set_style([
+                'background-gradient-direction: vertical;',
+                'background-gradient-start: rgba(24, 144, 255, 0.94);',
+                'background-gradient-end: rgba(10, 118, 236, 0.94);',
+                `border-radius: ${card.radius}px;`,
+                'border: 1px solid rgba(140, 212, 255, 0.50);',
+                'box-shadow: none;',
+                fontFamilyCss(),
+            ].join(' '));
+            card.rim?.configure({
+                radius: card.radius,
+                opacity: 0.35,
+                light: false,
+                enabled: rimEnabled,
+            });
+            return;
+        }
+
+        if (card.isWhite) {
+            card.blurBackdrop?.configure({enabled: false});
+            card.surface.set_style([
+                'background-gradient-direction: vertical;',
+                'background-gradient-start: rgba(248, 250, 255, 0.96);',
+                'background-gradient-end: rgba(235, 239, 248, 0.92);',
+                `border-radius: ${card.radius}px;`,
+                'border: 1px solid rgba(255, 255, 255, 0.90);',
+                'box-shadow: none;',
+                fontFamilyCss(),
+            ].join(' '));
+            card.rim?.configure({
+                radius: card.radius,
+                opacity: 0.30,
+                light: true,
+                enabled: rimEnabled,
+            });
+            return;
+        }
+
+        const blurActive = card.blurBackdrop
+            ? card.blurBackdrop.configure({
+                enabled: liveBlurWanted,
+                blurRadius: blurStrength,
+                brightness: styleMode === 'default' ? 0.94 : 1.0,
+                cornerRadius: card.radius,
+            })
+            : false;
+
+        const css = buildGlassSurfaceStyle({
+            variant: card.variant,
+            styleMode,
+            opacityPct,
+            radius: card.radius,
+            liveBlurActive: blurActive,
+            rimEnabled,
+        });
+        card.surface.set_style(`${css} ${fontFamilyCss()}`);
+        card.blurBackdrop?.syncBounds(
+            0,
+            0,
+            card.w,
+            card.h,
+            stageScreenX + card.x,
+            stageScreenY + card.y,
+            card.radius
+        );
+        card.rim?.configure({
+            radius: card.radius,
+            opacity: card.rimOpacity,
+            light: false,
+            enabled: rimEnabled,
+        });
+        card.rim?.queue_repaint();
+    }
+
+    // ---------- Construcción de la vista principal (cápsulas flotantes) o modo «Editar controles» ----------
+
+    _getEnabledControlIds() {
+        if (!this._settings)
+            return [...CC_DEFAULT_CONTROLS];
+        return normalizeCcControls(this._settings.get_strv('cc-enabled-controls'));
+    }
+
+    _setControlEnabled(id, enabled) {
+        if (!this._settings)
+            return;
+        const set = new Set(this._getEnabledControlIds());
+        if (enabled)
+            set.add(id);
+        else
+            set.delete(id);
+        this._settings.set_strv('cc-enabled-controls', normalizeCcControls([...set]));
+    }
+
+    _hasWifiDevice() {
+        if (!this._nmClient)
+            return false;
+        const devices = this._nmClient.get_devices() || [];
+        return devices.some(d => d.get_device_type() === NM.DeviceType.WIFI);
+    }
+
+    _hasBluetoothHardware() {
+        return Boolean(
+            (this._btClient && this._btClient.default_adapter) ||
+            Boolean(unpackVariant(this._rfkillProxy?.get_cached_property('BluetoothHasAirplaneMode')))
+        );
+    }
+
+    _hasAirplaneHardware() {
+        const rfkillHas = Boolean(unpackVariant(this._rfkillProxy?.get_cached_property('HasAirplaneMode')));
+        return rfkillHas || this._hasWifiDevice() || this._hasBluetoothHardware();
+    }
+
+    _hasBrightnessHardware() {
+        return Boolean(this._brightnessManager?.globalScale);
+    }
+
+    _rebuildAndLayout() {
+        if (!this._enabled || !this._stage || !this._settings)
+            return;
+
+        this._clearFloatingCards();
+
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+
+        const topbarEnabled = this._settings.get_boolean('topbar-enabled');
+        const topbarH = topbarEnabled
+            ? clamp(this._settings.get_int('topbar-height'), TOPBAR.minHeight, TOPBAR.maxHeight)
+            : TOPBAR.baseHeight;
+
+        const totalW = Math.min(CONTROL_CENTER.width, monitor.width - 24);
+        const gap = CONTROL_CENTER.gap;
+        const tileW = Math.floor((totalW - gap) / 2);
+        const tileH = CONTROL_CENTER.tileHeight;
+        const tileRadius = Math.floor(tileH / 2);
+
+        let curY = 0;
+
+        if (this._editMode) {
+            curY = this._buildEditControlsView(totalW, gap);
+        } else {
+            const enabledIds = this._getEnabledControlIds();
+            const hideUnavailable = this._settings.get_boolean('cc-hide-unavailable-hardware');
+
+            // 1. Filtrar tiles visibles respetando hardware disponible sin estirar nunca a ancho completo
+            const visibleTiles = [];
+            for (const id of enabledIds) {
+                const spec = CC_CONTROLS_CATALOG.find(c => c.id === id);
+                if (!spec || spec.kind !== 'tile')
+                    continue;
+                if (hideUnavailable) {
+                    if (id === 'bluetooth' && !this._hasBluetoothHardware())
+                        continue;
+                    if (id === 'airplane' && !this._hasAirplaneHardware())
+                        continue;
+                }
+                visibleTiles.push(id);
+            }
+
+            for (let i = 0; i < visibleTiles.length; i++) {
+                const col = i % 2;
+                const row = Math.floor(i / 2);
+                const x = col * (tileW + gap);
+                const y = row * (tileH + gap);
+                this._buildFloatingTile(visibleTiles[i], x, y, tileW, tileH, tileRadius);
+            }
+
+            if (visibleTiles.length > 0) {
+                const rows = Math.ceil(visibleTiles.length / 2);
+                curY = rows * (tileH + gap);
+            }
+
+            // 2. Deslizador de Brillo en cápsula completa (solo si globalScale existe o el usuario eligió mostrarlo)
+            if (enabledIds.includes('display') && (this._hasBrightnessHardware() || !hideUnavailable)) {
+                this._buildBrightnessCapsule(0, curY, totalW, CONTROL_CENTER.sliderHeight);
+                curY += CONTROL_CENTER.sliderHeight + gap;
+            }
+
+            // 3. Deslizador de Sonido en cápsula completa
+            if (enabledIds.includes('sound')) {
+                this._buildSoundCapsule(0, curY, totalW, CONTROL_CENTER.sliderHeight);
+                curY += CONTROL_CENTER.sliderHeight + gap;
+            }
+
+            // 4. Tarjeta opcional «En reproducción» (configurable en «Editar controles»)
+            if (enabledIds.includes('media')) {
+                this._buildMediaCapsule(0, curY, totalW, CONTROL_CENTER.mediaHeight);
+                curY += CONTROL_CENTER.mediaHeight + gap;
+            }
+
+            // 5. Píldora inferior flotante centrada «Editar controles»
+            const chipW = Math.min(CONTROL_CENTER.editChipWidth, totalW);
+            const chipH = CONTROL_CENTER.editChipHeight;
+            const chipX = Math.round((totalW - chipW) * 0.5);
+            this._buildEditChip(chipX, curY, chipW, chipH);
+            curY += chipH;
+        }
+
+        const totalH = Math.max(80, curY);
+        const stageX = monitor.x + monitor.width - totalW - CONTROL_CENTER.marginRight;
+        const stageY = monitor.y + topbarH + CONTROL_CENTER.marginTop;
+
+        this._backdrop.set_position(monitor.x, monitor.y);
+        this._backdrop.set_size(monitor.width, monitor.height);
+
+        this._stage.set_position(stageX, stageY);
+        this._stage.set_size(totalW, totalH);
+
+        this._syncAllStates();
+
+        for (const card of this._floatingCards)
+            this._styleFloatingCard(card, stageX, stageY);
+    }
+
+    _buildFloatingTile(id, x, y, w, h, radius) {
         const btn = new St.Button({
-            style_class: 'winos-cc-tile',
+            style_class: 'winos-cc-capsule',
             can_focus: false,
-            x_expand: true,
-            height: 54,
+            reactive: true,
         });
 
         const row = new St.BoxLayout({
-            style_class: 'winos-cc-tile-inner',
+            style_class: 'winos-cc-capsule-inner',
             x_expand: true,
+            y_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
 
         const badge = new St.Bin({
             style_class: 'winos-cc-tile-badge',
-            width: 30,
-            height: 30,
+            width: 34,
+            height: 34,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
         const icon = new St.Icon({
-            icon_name: iconName,
-            icon_size: 15,
+            icon_name: 'applications-system-symbolic',
+            icon_size: 16,
             style_class: 'winos-cc-tile-icon',
         });
         badge.set_child(icon);
 
-        const col = new St.BoxLayout({
+        const textCol = new St.BoxLayout({
             vertical: true,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
             style_class: 'winos-cc-tile-text',
         });
         const titleLabel = new St.Label({
-            text: title,
+            text: '',
             style_class: 'winos-cc-tile-title',
         });
         titleLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
 
         const subLabel = new St.Label({
-            text: subtitle,
+            text: '',
             style_class: 'winos-cc-tile-sub',
         });
         subLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
 
-        col.add_child(titleLabel);
-        col.add_child(subLabel);
+        textCol.add_child(titleLabel);
+        textCol.add_child(subLabel);
         row.add_child(badge);
-        row.add_child(col);
+        row.add_child(textCol);
         btn.set_child(row);
 
-        this._signals.push({
-            obj: btn,
-            id: btn.connect('clicked', () => onClick?.()),
+        const card = this._createFloatingGlassHost(btn, {x, y, w, h, radius});
+
+        btn.connect('clicked', () => this._onTileClicked(id));
+
+        this._tileRefs.set(id, {
+            id,
+            card,
+            btn,
+            badge,
+            icon,
+            titleLabel,
+            subLabel,
+            whiteWhenActive: id === 'dark',
         });
-
-        let tileDestroyed = false;
-        this._signals.push({
-            obj: btn,
-            id: btn.connect('destroy', () => {
-                tileDestroyed = true;
-            }),
-        });
-
-        const setVisual = ({active = false, disabled = false, icon: newIcon = null, title: newTitle = null, sub: newSub = null}) => {
-            if (tileDestroyed || !this._enabled)
-                return;
-            if (newIcon)
-                icon.icon_name = newIcon;
-            if (newTitle !== null)
-                titleLabel.text = newTitle;
-            if (newSub !== null)
-                subLabel.text = newSub;
-
-            btn.reactive = !disabled;
-            btn.opacity = disabled ? 140 : 255;
-
-            btn.remove_style_class_name('winos-cc-tile-active');
-            btn.remove_style_class_name('winos-cc-tile-white');
-            badge.remove_style_class_name('winos-cc-badge-active');
-            badge.remove_style_class_name('winos-cc-badge-dark');
-
-            if (active && whiteWhenActive) {
-                btn.add_style_class_name('winos-cc-tile-white');
-                badge.add_style_class_name('winos-cc-badge-dark');
-            } else if (active) {
-                btn.add_style_class_name('winos-cc-tile-active');
-                badge.add_style_class_name('winos-cc-badge-active');
-            }
-        };
-
-        return {button: btn, setVisual};
     }
 
-    _buildGridContent() {
-        // Fila 1 (2×1 + 2×1): Red / Wi-Fi y Bluetooth
-        const row1 = new St.BoxLayout({
-            style_class: 'winos-cc-row',
-            x_expand: true,
-        });
-        this._wifiTile = this._createToggleTile({
-            iconName: 'network-wireless-signal-excellent-symbolic',
-            title: 'Red',
-            subtitle: 'Comprobando…',
-            onClick: () => this._onWifiClicked(),
-        });
-        this._btTile = this._createToggleTile({
-            iconName: 'bluetooth-active-symbolic',
-            title: 'Bluetooth',
-            subtitle: 'No disponible',
-            onClick: () => this._onBluetoothClicked(),
-        });
-        row1.add_child(this._wifiTile.button);
-        row1.add_child(this._btTile.button);
-        this._grid.add_child(row1);
+    _updateTileVisual(id, {active = false, disabled = false, icon = null, title = null, sub = null}) {
+        const ref = this._tileRefs.get(id);
+        if (!ref || !this._enabled)
+            return;
 
-        // Fila 2 (2×1 + 2×1): Modo oscuro y No molestar
-        const row2 = new St.BoxLayout({
-            style_class: 'winos-cc-row',
-            x_expand: true,
-        });
-        this._darkTile = this._createToggleTile({
-            iconName: 'dark-mode-symbolic',
-            title: 'Modo oscuro',
-            subtitle: 'Desactivado',
-            whiteWhenActive: true,
-            onClick: () => this._toggleDarkMode(),
-        });
-        this._dndTile = this._createToggleTile({
-            iconName: 'notifications-disabled-symbolic',
-            title: 'No molestar',
-            subtitle: 'Desactivado',
-            onClick: () => this._toggleDoNotDisturb(),
-        });
-        row2.add_child(this._darkTile.button);
-        row2.add_child(this._dndTile.button);
-        this._grid.add_child(row2);
+        if (icon)
+            ref.icon.icon_name = icon;
+        if (title !== null)
+            ref.titleLabel.text = title;
+        if (sub !== null) {
+            ref.subLabel.text = sub;
+            ref.subLabel.visible = sub.length > 0;
+        }
 
-        // Fila 3 (2×1 + 2×1): Luz nocturna y Cristal WinOs (Clear/Default)
-        const row3 = new St.BoxLayout({
-            style_class: 'winos-cc-row',
-            x_expand: true,
-        });
-        this._nightTile = this._createToggleTile({
-            iconName: 'night-light-symbolic',
-            title: 'Luz nocturna',
-            subtitle: 'Desactivada',
-            onClick: () => this._toggleNightLight(),
-        });
-        this._glassTile = this._createToggleTile({
-            iconName: 'applications-graphics-symbolic',
-            title: 'Cristal Clear',
-            subtitle: 'Transparente',
-            onClick: () => this._toggleGlassMode(),
-        });
-        row3.add_child(this._nightTile.button);
-        row3.add_child(this._glassTile.button);
-        this._grid.add_child(row3);
+        ref.btn.reactive = !disabled;
+        ref.card.container.opacity = disabled ? 145 : 255;
 
-        // Fila 4 (4×1): Deslizador de Brillo
-        this._brightnessCard = new St.BoxLayout({
+        ref.btn.remove_style_class_name('winos-cc-capsule-white');
+        ref.badge.remove_style_class_name('winos-cc-badge-active');
+        ref.badge.remove_style_class_name('winos-cc-badge-dark');
+
+        const wantWhite = Boolean(active && ref.whiteWhenActive);
+        const whiteChanged = ref.card.isWhite !== wantWhite;
+        ref.card.isWhite = wantWhite;
+
+        if (wantWhite) {
+            ref.btn.add_style_class_name('winos-cc-capsule-white');
+            ref.badge.add_style_class_name('winos-cc-badge-dark');
+        } else if (active) {
+            ref.badge.add_style_class_name('winos-cc-badge-active');
+        }
+
+        if (whiteChanged && this._stage) {
+            const [sx, sy] = this._stage.get_position();
+            this._styleFloatingCard(ref.card, sx, sy);
+        }
+    }
+
+    _buildBrightnessCapsule(x, y, w, h) {
+        const radius = 26;
+        const box = new St.BoxLayout({
             vertical: true,
-            style_class: 'winos-cc-card',
-            x_expand: true,
+            reactive: true,
+            style_class: 'winos-cc-slider-capsule',
         });
-        const brightHeader = new St.BoxLayout({
+
+        const hdr = new St.BoxLayout({
             style_class: 'winos-cc-card-header',
             x_expand: true,
         });
-        const brightTitle = new St.Label({
+        hdr.add_child(new St.Label({
             text: 'Brillo',
             style_class: 'winos-cc-card-title',
             x_expand: true,
-        });
-        this._brightnessStatusLabel = new St.Label({
-            text: 'No disponible',
+        }));
+        this._brightnessValueLabel = new St.Label({
+            text: '',
             style_class: 'winos-cc-card-value',
         });
-        brightHeader.add_child(brightTitle);
-        brightHeader.add_child(this._brightnessStatusLabel);
+        hdr.add_child(this._brightnessValueLabel);
 
-        const brightRow = new St.BoxLayout({
+        const row = new St.BoxLayout({
             style_class: 'winos-cc-slider-row',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        const brightIcon = new St.Icon({
+        row.add_child(new St.Icon({
             icon_name: 'display-brightness-symbolic',
-            icon_size: 15,
-            style_class: 'winos-cc-slider-icon',
-        });
+            icon_size: 13,
+            style_class: 'winos-cc-slider-icon-dim',
+        }));
+
         this._brightnessSlider = new Slider(0.75);
         this._brightnessSlider.add_style_class_name('winos-cc-slider');
         this._brightnessSlider.x_expand = true;
         this._brightnessSlider.y_align = Clutter.ActorAlign.CENTER;
-        this._signals.push({
-            obj: this._brightnessSlider,
-            id: this._brightnessSlider.connect('notify::value', () => {
-                if (this._syncingBrightness || !this._brightnessScale)
-                    return;
-                this._brightnessScale.value = clamp(this._brightnessSlider.value, 0, 1);
-            }),
+        this._brightnessSlider.connect('notify::value', () => {
+            if (this._syncingBrightness || !this._brightnessScale)
+                return;
+            this._brightnessScale.value = clamp(this._brightnessSlider.value, 0, 1);
         });
-        brightRow.add_child(brightIcon);
-        brightRow.add_child(this._brightnessSlider);
-        this._brightnessCard.add_child(brightHeader);
-        this._brightnessCard.add_child(brightRow);
-        this._grid.add_child(this._brightnessCard);
+        row.add_child(this._brightnessSlider);
 
-        // Fila 5 (4×1): Deslizador de Sonido (Gvc.MixerControl)
-        const soundCard = new St.BoxLayout({
+        row.add_child(new St.Icon({
+            icon_name: 'display-brightness-symbolic',
+            icon_size: 17,
+            style_class: 'winos-cc-slider-icon',
+        }));
+
+        box.add_child(hdr);
+        box.add_child(row);
+        this._createFloatingGlassHost(box, {x, y, w, h, radius});
+    }
+
+    _buildSoundCapsule(x, y, w, h) {
+        const radius = 26;
+        const box = new St.BoxLayout({
             vertical: true,
-            style_class: 'winos-cc-card',
-            x_expand: true,
+            reactive: true,
+            style_class: 'winos-cc-slider-capsule',
         });
-        const soundHeader = new St.BoxLayout({
+
+        const hdr = new St.BoxLayout({
             style_class: 'winos-cc-card-header',
             x_expand: true,
         });
-        const soundTitle = new St.Label({
+        hdr.add_child(new St.Label({
             text: 'Sonido',
             style_class: 'winos-cc-card-title',
             x_expand: true,
-        });
+        }));
         this._volumePctLabel = new St.Label({
             text: '0 %',
             style_class: 'winos-cc-card-value',
         });
-        soundHeader.add_child(soundTitle);
-        soundHeader.add_child(this._volumePctLabel);
+        hdr.add_child(this._volumePctLabel);
 
-        const soundRow = new St.BoxLayout({
+        const row = new St.BoxLayout({
             style_class: 'winos-cc-slider-row',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        const muteBtn = new St.Button({
-            style_class: 'winos-cc-icon-btn',
-            can_focus: false,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._volumeIcon = new St.Icon({
-            icon_name: 'audio-volume-medium-symbolic',
-            icon_size: 16,
-            style_class: 'winos-cc-slider-icon',
-        });
-        muteBtn.set_child(this._volumeIcon);
-        this._signals.push({
-            obj: muteBtn,
-            id: muteBtn.connect('clicked', () => this._toggleMute()),
-        });
+        row.add_child(new St.Icon({
+            icon_name: 'audio-volume-low-symbolic',
+            icon_size: 14,
+            style_class: 'winos-cc-slider-icon-dim',
+        }));
 
         this._volumeSlider = new Slider(0.5);
         this._volumeSlider.add_style_class_name('winos-cc-slider');
         this._volumeSlider.x_expand = true;
         this._volumeSlider.y_align = Clutter.ActorAlign.CENTER;
-        this._signals.push({
-            obj: this._volumeSlider,
-            id: this._volumeSlider.connect('drag-begin', () => {
-                this._draggingVolume = true;
-            }),
+        this._volumeSlider.connect('drag-begin', () => {
+            this._draggingVolume = true;
         });
-        this._signals.push({
-            obj: this._volumeSlider,
-            id: this._volumeSlider.connect('drag-end', () => {
-                this._draggingVolume = false;
-            }),
+        this._volumeSlider.connect('drag-end', () => {
+            this._draggingVolume = false;
         });
-        this._signals.push({
-            obj: this._volumeSlider,
-            id: this._volumeSlider.connect('notify::value', () => {
-                if (this._syncingVolume)
-                    return;
-                this._applyVolumeValue(this._volumeSlider.value);
-            }),
+        this._volumeSlider.connect('notify::value', () => {
+            if (this._syncingVolume)
+                return;
+            this._applyVolumeValue(this._volumeSlider.value);
         });
+        row.add_child(this._volumeSlider);
 
-        soundRow.add_child(muteBtn);
-        soundRow.add_child(this._volumeSlider);
-        soundCard.add_child(soundHeader);
-        soundCard.add_child(soundRow);
-        this._grid.add_child(soundCard);
+        row.add_child(new St.Icon({
+            icon_name: 'audio-volume-high-symbolic',
+            icon_size: 15,
+            style_class: 'winos-cc-slider-icon',
+        }));
 
-        // Fila 6 (4×1): Tarjeta multimedia compacta sincronizada con MprisController
-        const mediaCard = new St.BoxLayout({
-            style_class: 'winos-cc-card winos-cc-media-card',
-            x_expand: true,
+        // Botón circular derecho de silencio / salida de audio (fiel a centro-de-control.png)
+        const muteBtn = new St.Button({
+            style_class: 'winos-cc-sound-output-btn',
+            can_focus: false,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._volumeMuteIcon = new St.Icon({
+            icon_name: 'audio-volume-medium-symbolic',
+            icon_size: 14,
+            style_class: 'winos-cc-slider-icon',
+        });
+        muteBtn.set_child(this._volumeMuteIcon);
+        muteBtn.connect('button-press-event', (_a, event) => {
+            if (event.get_button() === Clutter.BUTTON_SECONDARY) {
+                this.close();
+                tryOpenSettingsPanel('sound');
+                return Clutter.EVENT_STOP;
+            }
+            if (event.get_button() === Clutter.BUTTON_PRIMARY) {
+                this._toggleMute();
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        row.add_child(muteBtn);
+
+        box.add_child(hdr);
+        box.add_child(row);
+        this._createFloatingGlassHost(box, {x, y, w, h, radius});
+    }
+
+    _buildMediaCapsule(x, y, w, h) {
+        const radius = 24;
+        const box = new St.BoxLayout({
+            reactive: true,
+            style_class: 'winos-cc-media-capsule',
             y_align: Clutter.ActorAlign.CENTER,
         });
 
         const artBin = new St.Bin({
             style_class: 'winos-island-media-art',
-            width: 38,
-            height: 38,
+            width: 42,
+            height: 42,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._mediaArtIcon = new St.Icon({
+        const artIcon = new St.Icon({
             icon_name: 'audio-x-generic-symbolic',
-            icon_size: 18,
+            icon_size: 20,
             style_class: 'winos-island-media-art-icon',
         });
-        artBin.set_child(this._mediaArtIcon);
+        artBin.set_child(artIcon);
 
-        const mediaMeta = new St.BoxLayout({
+        const meta = new St.BoxLayout({
             vertical: true,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
             style_class: 'winos-cc-media-meta',
         });
-        this._mediaTitleLabel = new St.Label({
+        const titleLabel = new St.Label({
             text: 'En reproducción',
             style_class: 'winos-cc-tile-title',
         });
-        this._mediaTitleLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        this._mediaArtistLabel = new St.Label({
+        titleLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        const artistLabel = new St.Label({
             text: 'Sin multimedia activa',
             style_class: 'winos-cc-tile-sub',
         });
-        this._mediaArtistLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        mediaMeta.add_child(this._mediaTitleLabel);
-        mediaMeta.add_child(this._mediaArtistLabel);
+        artistLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        meta.add_child(titleLabel);
+        meta.add_child(artistLabel);
 
-        const mediaBtns = new St.BoxLayout({
+        const btns = new St.BoxLayout({
             style_class: 'winos-cc-media-btns',
             y_align: Clutter.ActorAlign.CENTER,
         });
+        const prevBtn = new St.Button({style_class: 'winos-cc-media-btn', can_focus: false});
+        prevBtn.set_child(new St.Icon({icon_name: 'media-skip-backward-symbolic', icon_size: 14, style_class: 'winos-cc-slider-icon'}));
+        prevBtn.connect('clicked', () => this._mpris?.previous());
 
-        this._mediaPrevBtn = new St.Button({
-            style_class: 'winos-cc-media-btn',
+        const playBtn = new St.Button({style_class: 'winos-cc-media-play-btn', can_focus: false});
+        const playIcon = new St.Icon({icon_name: 'media-playback-start-symbolic', icon_size: 15, style_class: 'winos-cc-slider-icon'});
+        playBtn.set_child(playIcon);
+        playBtn.connect('clicked', () => this._mpris?.playPause());
+
+        const nextBtn = new St.Button({style_class: 'winos-cc-media-btn', can_focus: false});
+        nextBtn.set_child(new St.Icon({icon_name: 'media-skip-forward-symbolic', icon_size: 14, style_class: 'winos-cc-slider-icon'}));
+        nextBtn.connect('clicked', () => this._mpris?.next());
+
+        btns.add_child(prevBtn);
+        btns.add_child(playBtn);
+        btns.add_child(nextBtn);
+
+        box.add_child(artBin);
+        box.add_child(meta);
+        box.add_child(btns);
+
+        this._mediaRefs = {artIcon, titleLabel, artistLabel, prevBtn, playBtn, playIcon, nextBtn};
+        this._createFloatingGlassHost(box, {x, y, w, h, radius});
+    }
+
+    _buildEditChip(x, y, w, h) {
+        const radius = Math.floor(h / 2);
+        const btn = new St.Button({
+            label: 'Editar controles',
+            style_class: 'winos-cc-edit-chip',
             can_focus: false,
+            reactive: true,
         });
-        this._mediaPrevBtn.set_child(new St.Icon({
-            icon_name: 'media-skip-backward-symbolic',
-            icon_size: 14,
-            style_class: 'winos-cc-slider-icon',
+        btn.connect('clicked', () => {
+            this._editMode = true;
+            this._rebuildAndLayout();
+            this._stage?.grab_key_focus();
+        });
+        this._createFloatingGlassHost(btn, {x, y, w, h, radius, rimOpacity: 0.42});
+    }
+
+    _buildEditControlsView(totalW, gap) {
+        const cardRadius = 24;
+        const enabledSet = new Set(this._getEnabledControlIds());
+
+        const panel = new St.BoxLayout({
+            vertical: true,
+            reactive: true,
+            style_class: 'winos-cc-editor-panel',
+        });
+
+        const hdr = new St.BoxLayout({
+            style_class: 'winos-cc-editor-header',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        hdr.add_child(new St.Label({
+            text: 'Editar controles',
+            style_class: 'winos-cc-editor-title',
+            x_expand: true,
         }));
-        this._signals.push({
-            obj: this._mediaPrevBtn,
-            id: this._mediaPrevBtn.connect('clicked', () => this._mpris?.previous()),
-        });
-
-        this._mediaPlayBtn = new St.Button({
-            style_class: 'winos-cc-media-play-btn',
+        const resetBtn = new St.Button({
+            label: 'Restaurar',
+            style_class: 'winos-cc-editor-small-btn',
             can_focus: false,
         });
-        this._mediaPlayIcon = new St.Icon({
-            icon_name: 'media-playback-start-symbolic',
-            icon_size: 15,
-            style_class: 'winos-cc-slider-icon',
+        resetBtn.connect('clicked', () => {
+            this._settings?.set_strv('cc-enabled-controls', [...CC_DEFAULT_CONTROLS]);
         });
-        this._mediaPlayBtn.set_child(this._mediaPlayIcon);
-        this._signals.push({
-            obj: this._mediaPlayBtn,
-            id: this._mediaPlayBtn.connect('clicked', () => this._mpris?.playPause()),
+        hdr.add_child(resetBtn);
+        panel.add_child(hdr);
+
+        const scroll = new St.ScrollView({
+            style_class: 'winos-cc-editor-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            x_expand: true,
+            y_expand: true,
         });
-
-        this._mediaNextBtn = new St.Button({
-            style_class: 'winos-cc-media-btn',
-            can_focus: false,
-        });
-        this._mediaNextBtn.set_child(new St.Icon({
-            icon_name: 'media-skip-forward-symbolic',
-            icon_size: 14,
-            style_class: 'winos-cc-slider-icon',
-        }));
-        this._signals.push({
-            obj: this._mediaNextBtn,
-            id: this._mediaNextBtn.connect('clicked', () => this._mpris?.next()),
-        });
-
-        mediaBtns.add_child(this._mediaPrevBtn);
-        mediaBtns.add_child(this._mediaPlayBtn);
-        mediaBtns.add_child(this._mediaNextBtn);
-
-        mediaCard.add_child(artBin);
-        mediaCard.add_child(mediaMeta);
-        mediaCard.add_child(mediaBtns);
-        this._grid.add_child(mediaCard);
-
-        // Fila 7: Accesos rápidos WinOs (Desenfoque en vivo + Preferencias)
-        const winosRow = new St.BoxLayout({
-            style_class: 'winos-cc-footer-row',
+        const list = new St.BoxLayout({
+            vertical: true,
+            style_class: 'winos-cc-editor-list',
             x_expand: true,
         });
+        scroll.set_child(list);
 
-        this._blurChipBtn = new St.Button({
-            label: 'Desenfoque',
-            style_class: 'winos-cc-chip-btn',
-            can_focus: false,
-            x_expand: true,
-        });
-        this._signals.push({
-            obj: this._blurChipBtn,
-            id: this._blurChipBtn.connect('clicked', () => {
-                if (!this._settings)
-                    return;
-                const cur = this._settings.get_boolean('glass-live-blur');
-                this._settings.set_boolean('glass-live-blur', !cur);
-            }),
-        });
-
-        const prefsChipBtn = new St.Button({
-            label: 'Preferencias',
-            style_class: 'winos-cc-chip-btn',
-            can_focus: false,
-            x_expand: true,
-        });
-        this._signals.push({
-            obj: prefsChipBtn,
-            id: prefsChipBtn.connect('clicked', () => {
-                this.close();
-                this._extension?.openPreferences();
-            }),
-        });
-
-        winosRow.add_child(this._blurChipBtn);
-        winosRow.add_child(prefsChipBtn);
-        this._grid.add_child(winosRow);
-
-        // Fila 8: Acciones de energía y sesión (SystemActions)
-        const powerRow = new St.BoxLayout({
-            style_class: 'winos-cc-power-row',
-            x_expand: true,
-        });
-
-        const powerSpecs = [
-            {id: 'lock', icon: 'system-lock-screen-symbolic', label: 'Bloquear', action: () => this._runSystemAction('lock')},
-            {id: 'logout', icon: 'system-log-out-symbolic', label: 'Salir', action: () => this._runSystemAction('logout')},
-            {id: 'restart', icon: 'system-reboot-symbolic', label: 'Reiniciar', action: () => this._runSystemAction('restart')},
-            {id: 'poweroff', icon: 'system-shutdown-symbolic', label: 'Apagar', action: () => this._runSystemAction('poweroff')},
-        ];
-
-        for (const spec of powerSpecs) {
-            const btn = new St.Button({
-                style_class: 'winos-cc-power-btn',
+        for (const item of CC_CONTROLS_CATALOG) {
+            const isOn = enabledSet.has(item.id);
+            const rowBtn = new St.Button({
+                style_class: isOn ? 'winos-cc-editor-row winos-cc-editor-row-on' : 'winos-cc-editor-row',
                 can_focus: false,
                 x_expand: true,
             });
-            const box = new St.BoxLayout({
-                vertical: true,
-                x_align: Clutter.ActorAlign.CENTER,
+            const rowBox = new St.BoxLayout({
+                style_class: 'winos-cc-editor-row-inner',
+                x_expand: true,
                 y_align: Clutter.ActorAlign.CENTER,
-                style_class: 'winos-cc-power-btn-inner',
             });
-            box.add_child(new St.Icon({
-                icon_name: spec.icon,
-                icon_size: 15,
+            rowBox.add_child(new St.Icon({
+                icon_name: item.icon,
+                icon_size: 14,
                 style_class: 'winos-cc-slider-icon',
             }));
-            box.add_child(new St.Label({
-                text: spec.label,
-                style_class: 'winos-cc-power-label',
-                x_align: Clutter.ActorAlign.CENTER,
-            }));
-            btn.set_child(box);
-            this._signals.push({
-                obj: btn,
-                id: btn.connect('clicked', spec.action),
+            const lbl = new St.Label({
+                text: item.label,
+                style_class: 'winos-cc-editor-row-label',
+                x_expand: true,
+                y_align: Clutter.ActorAlign.CENTER,
             });
-            this._powerButtons[spec.id] = btn;
-            powerRow.add_child(btn);
+            lbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            rowBox.add_child(lbl);
+
+            const check = new St.Label({
+                text: isOn ? '✓' : '+',
+                style_class: isOn ? 'winos-cc-editor-check-on' : 'winos-cc-editor-check-off',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            rowBox.add_child(check);
+            rowBtn.set_child(rowBox);
+
+            rowBtn.connect('clicked', () => {
+                const cur = new Set(this._getEnabledControlIds());
+                this._setControlEnabled(item.id, !cur.has(item.id));
+            });
+            list.add_child(rowBtn);
         }
-        this._grid.add_child(powerRow);
+        panel.add_child(scroll);
+
+        const cardH = 382;
+        this._createFloatingGlassHost(panel, {x: 0, y: 0, w: totalW, h: cardH, radius: cardRadius});
+
+        // Fila inferior flotante: Ajustes + Listo
+        const footY = cardH + gap;
+        const btnH = CONTROL_CENTER.editChipHeight;
+        const btnRadius = Math.floor(btnH / 2);
+        const halfW = Math.floor((totalW - gap) / 2);
+
+        const prefsBtn = new St.Button({
+            label: 'Preferencias…',
+            style_class: 'winos-cc-edit-chip',
+            can_focus: false,
+            reactive: true,
+        });
+        prefsBtn.connect('clicked', () => {
+            this.close();
+            if (this._settings)
+                this._settings.set_string('prefs-initial-page', 'island');
+            this._extension?.openPreferences();
+        });
+        this._createFloatingGlassHost(prefsBtn, {x: 0, y: footY, w: halfW, h: btnH, radius: btnRadius});
+
+        const doneBtn = new St.Button({
+            label: 'Listo',
+            style_class: 'winos-cc-edit-done',
+            can_focus: false,
+            reactive: true,
+        });
+        doneBtn.connect('clicked', () => {
+            this._editMode = false;
+            this._rebuildAndLayout();
+        });
+        this._createFloatingGlassHost(doneBtn, {x: halfW + gap, y: footY, w: halfW, h: btnH, radius: btnRadius, isAccent: true});
+
+        return footY + btnH;
     }
+
+    // ---------- Acciones de cada cápsula ----------
+
+    _onTileClicked(id) {
+        switch (id) {
+        case 'wifi':
+            this._onWifiClicked();
+            return;
+        case 'bluetooth':
+            this._onBluetoothClicked();
+            return;
+        case 'dark':
+            this._toggleDarkMode();
+            return;
+        case 'airplane':
+            this._toggleAirplaneMode();
+            return;
+        case 'dnd':
+            this._toggleDoNotDisturb();
+            return;
+        case 'localsend':
+            this._onLocalSendClicked();
+            return;
+        case 'nightlight':
+            this._toggleNightLight();
+            return;
+        case 'saver':
+            this._toggleBatterySaver();
+            return;
+        case 'settings':
+            this.close();
+            tryOpenSettingsPanel(null);
+            return;
+        default:
+            break;
+        }
+    }
+
+    _syncAllStates() {
+        this._syncNetworkUI();
+        this._syncBluetoothUI();
+        this._syncDarkModeUI();
+        this._syncAirplaneUI();
+        this._syncDndUI();
+        this._syncLocalSendUI();
+        this._syncNightLightUI();
+        this._syncBatterySaverUI();
+        this._syncSettingsTileUI();
+        this._syncBrightnessValue();
+        this._syncVolumeUI();
+        this._syncMediaUI(this._mediaSnap);
+    }
+
+    // ---------- GSettings de sistema (Modo oscuro, No molestar, Luz nocturna) ----------
 
     _initSystemGSettings() {
         const bindSchema = (schemaId, key, handler) => {
@@ -755,24 +1078,19 @@ export class WinOsControlCenter {
         this._colorSettings = bindSchema('org.gnome.settings-daemon.plugins.color', 'night-light-enabled', () => {
             this._syncNightLightUI();
         });
-
-        this._syncDarkModeUI();
-        this._syncDndUI();
-        this._syncNightLightUI();
     }
 
     _syncDarkModeUI() {
-        if (!this._darkTile)
-            return;
         if (!this._interfaceSettings) {
-            this._darkTile.setVisual({active: false, disabled: true, sub: 'No disponible'});
+            this._updateTileVisual('dark', {active: false, disabled: true, icon: 'dark-mode-symbolic', title: 'Modo oscuro', sub: 'No disponible'});
             return;
         }
-        const scheme = this._interfaceSettings.get_string('color-scheme');
-        const active = scheme === 'prefer-dark';
-        this._darkTile.setVisual({
+        const active = this._interfaceSettings.get_string('color-scheme') === 'prefer-dark';
+        this._updateTileVisual('dark', {
             active,
             disabled: false,
+            icon: 'dark-mode-symbolic',
+            title: 'Modo oscuro',
             sub: active ? 'Activado' : 'Desactivado',
         });
     }
@@ -785,17 +1103,17 @@ export class WinOsControlCenter {
     }
 
     _syncDndUI() {
-        if (!this._dndTile)
-            return;
         if (!this._notifSettings) {
-            this._dndTile.setVisual({active: false, disabled: true, sub: 'No disponible'});
+            this._updateTileVisual('dnd', {active: false, disabled: true, icon: 'notifications-disabled-symbolic', title: 'No molestar', sub: 'No disponible'});
             return;
         }
-        const dndActive = !this._notifSettings.get_boolean('show-banners');
-        this._dndTile.setVisual({
-            active: dndActive,
+        const active = !this._notifSettings.get_boolean('show-banners');
+        this._updateTileVisual('dnd', {
+            active,
             disabled: false,
-            sub: dndActive ? 'Activado' : 'Desactivado',
+            icon: 'notifications-disabled-symbolic',
+            title: 'No molestar',
+            sub: active ? 'Activado' : 'Desactivado',
         });
     }
 
@@ -807,16 +1125,16 @@ export class WinOsControlCenter {
     }
 
     _syncNightLightUI() {
-        if (!this._nightTile)
-            return;
         if (!this._colorSettings) {
-            this._nightTile.setVisual({active: false, disabled: true, sub: 'No disponible'});
+            this._updateTileVisual('nightlight', {active: false, disabled: true, icon: 'night-light-symbolic', title: 'Luz nocturna', sub: 'No disponible'});
             return;
         }
         const active = this._colorSettings.get_boolean('night-light-enabled');
-        this._nightTile.setVisual({
+        this._updateTileVisual('nightlight', {
             active,
             disabled: false,
+            icon: 'night-light-symbolic',
+            title: 'Luz nocturna',
             sub: active ? 'Activada' : 'Desactivada',
         });
     }
@@ -828,32 +1146,46 @@ export class WinOsControlCenter {
         this._colorSettings.set_boolean('night-light-enabled', !active);
     }
 
-    _syncGlassModeUI() {
-        if (!this._settings)
-            return;
-        const isClear = this._settings.get_string('glass-style-mode') !== 'default';
-        this._glassTile?.setVisual({
-            active: isClear,
+    _syncLocalSendUI() {
+        const ls = findLocalSendApp();
+        this._updateTileVisual('localsend', {
+            active: false,
             disabled: false,
-            title: isClear ? 'Cristal Clear' : 'Cristal sólido',
-            sub: isClear ? 'Transparente' : 'Predeterminado',
+            icon: 'emblem-shared-symbolic',
+            title: ls ? 'LocalSend' : 'Compartir',
+            sub: ls ? 'Abrir app' : 'Ajustes de red',
         });
-        const blurOn = this._settings.get_boolean('glass-live-blur');
-        if (this._blurChipBtn) {
-            this._blurChipBtn.label = blurOn ? 'Desenfoque: Sí' : 'Desenfoque: No';
-            if (blurOn)
-                this._blurChipBtn.add_style_class_name('winos-cc-chip-active');
-            else
-                this._blurChipBtn.remove_style_class_name('winos-cc-chip-active');
-        }
     }
 
-    _toggleGlassMode() {
-        if (!this._settings)
+    _onLocalSendClicked() {
+        this.close();
+        const ls = findLocalSendApp();
+        if (ls?.app) {
+            ls.app.activate();
             return;
-        const isClear = this._settings.get_string('glass-style-mode') !== 'default';
-        this._settings.set_string('glass-style-mode', isClear ? 'default' : 'clear');
+        }
+        if (ls?.bin) {
+            try {
+                GLib.spawn_async(null, [ls.bin], null, GLib.SpawnFlags.SEARCH_PATH, null);
+                return;
+            } catch (_e) {
+                // Caer en ajustes de compartir.
+            }
+        }
+        tryOpenSettingsPanel('sharing');
     }
+
+    _syncSettingsTileUI() {
+        this._updateTileVisual('settings', {
+            active: false,
+            disabled: false,
+            icon: 'preferences-system-symbolic',
+            title: 'Ajustes',
+            sub: 'del sistema',
+        });
+    }
+
+    // ---------- Red (NetworkManager) ----------
 
     _initNetworkManager() {
         try {
@@ -867,25 +1199,17 @@ export class WinOsControlCenter {
                         this._nmClient.connect('notify::wireless-hardware-enabled', () => this._syncNetworkUI()),
                         this._nmClient.connect('notify::primary-connection', () => this._syncNetworkUI()),
                         this._nmClient.connect('notify::connectivity', () => this._syncNetworkUI()),
-                        this._nmClient.connect('device-added', () => this._syncNetworkUI()),
-                        this._nmClient.connect('device-removed', () => this._syncNetworkUI())
+                        this._nmClient.connect('device-added', () => this._onHardwareTopologyChanged()),
+                        this._nmClient.connect('device-removed', () => this._onHardwareTopologyChanged())
                     );
-                    this._syncNetworkUI();
+                    this._onHardwareTopologyChanged();
                 } catch (e) {
                     this._logDebug(`NetworkManager no disponible: ${e.message}`);
-                    this._wifiTile?.setVisual({active: false, disabled: true, title: 'Red', sub: 'No disponible'});
                 }
             });
         } catch (e) {
             this._logDebug(`Error al iniciar NM.Client: ${e.message}`);
         }
-    }
-
-    _hasWifiDevice() {
-        if (!this._nmClient)
-            return false;
-        const devices = this._nmClient.get_devices() || [];
-        return devices.some(d => d.get_device_type() === NM.DeviceType.WIFI);
     }
 
     _formatWiredSubtitle(primaryId) {
@@ -901,8 +1225,10 @@ export class WinOsControlCenter {
     }
 
     _syncNetworkUI() {
-        if (!this._wifiTile || !this._nmClient)
+        if (!this._nmClient) {
+            this._updateTileVisual('wifi', {active: false, disabled: true, icon: 'network-offline-symbolic', title: 'Red', sub: 'No disponible'});
             return;
+        }
 
         const hasWifi = this._hasWifiDevice();
         const primary = this._nmClient.get_primary_connection();
@@ -914,7 +1240,7 @@ export class WinOsControlCenter {
             let sub = on ? 'Activado' : 'Desactivado';
             if (on && primaryType === '802-11-wireless' && primaryId)
                 sub = primaryId;
-            this._wifiTile.setVisual({
+            this._updateTileVisual('wifi', {
                 active: on,
                 disabled: !this._nmClient.wireless_hardware_enabled,
                 icon: on ? 'network-wireless-signal-excellent-symbolic' : 'network-wireless-offline-symbolic',
@@ -926,7 +1252,7 @@ export class WinOsControlCenter {
 
         const wiredConnected = Boolean(primary && primaryType === '802-3-ethernet');
         const anyConnected = Boolean(primary);
-        this._wifiTile.setVisual({
+        this._updateTileVisual('wifi', {
             active: anyConnected,
             disabled: false,
             icon: wiredConnected ? 'network-wired-symbolic' : 'network-offline-symbolic',
@@ -947,7 +1273,9 @@ export class WinOsControlCenter {
         tryOpenSettingsPanel('network');
     }
 
-    async _initBluetooth() {
+    // ---------- Bluetooth y Modo avión (Rfkill + GnomeBluetooth) ----------
+
+    async _initBluetoothAndRfkill() {
         try {
             const mod = await import('gi://GnomeBluetooth?version=3.0');
             if (!this._enabled)
@@ -955,7 +1283,7 @@ export class WinOsControlCenter {
             const GnomeBluetooth = mod.default;
             this._btClient = new GnomeBluetooth.Client();
             this._btSignals.push(
-                this._btClient.connect('notify::default-adapter', () => this._syncBluetoothUI()),
+                this._btClient.connect('notify::default-adapter', () => this._onHardwareTopologyChanged()),
                 this._btClient.connect('notify::default-adapter-powered', () => this._syncBluetoothUI()),
                 this._btClient.connect('notify::default-adapter-state', () => this._syncBluetoothUI())
             );
@@ -963,7 +1291,6 @@ export class WinOsControlCenter {
             this._logDebug(`GnomeBluetooth no disponible: ${e.message}`);
         }
 
-        // Proxy Rfkill con DO_NOT_AUTO_START para no bloquear si el servicio no corre.
         Gio.DBusProxy.new(
             Gio.DBus.session,
             Gio.DBusProxyFlags.DO_NOT_AUTO_START | Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES,
@@ -979,31 +1306,20 @@ export class WinOsControlCenter {
                     this._rfkillProxy = Gio.DBusProxy.new_finish(res);
                     this._rfkillChangedId = this._rfkillProxy.connect('g-properties-changed', () => {
                         this._syncBluetoothUI();
+                        this._syncAirplaneUI();
                     });
                 } catch (_e) {
                     this._rfkillProxy = null;
                 }
-                this._syncBluetoothUI();
+                this._onHardwareTopologyChanged();
             }
         );
-
-        this._syncBluetoothUI();
     }
 
     _syncBluetoothUI() {
-        if (!this._btTile)
-            return;
-
-        const hasAdapter = Boolean(
-            (this._btClient && this._btClient.default_adapter) ||
-            Boolean(unpackVariant(this._rfkillProxy?.get_cached_property('BluetoothHasAirplaneMode')))
-        );
-
-        const hideUnavailable = this._settings?.get_boolean('cc-hide-unavailable-hardware') ?? false;
-        this._btTile.button.visible = hasAdapter || !hideUnavailable;
-
+        const hasAdapter = this._hasBluetoothHardware();
         if (!hasAdapter) {
-            this._btTile.setVisual({
+            this._updateTileVisual('bluetooth', {
                 active: false,
                 disabled: true,
                 icon: 'bluetooth-disabled-symbolic',
@@ -1017,7 +1333,7 @@ export class WinOsControlCenter {
         const powered = this._btClient ? Boolean(this._btClient.default_adapter_powered) : !airplane;
         const active = powered && !airplane;
 
-        this._btTile.setVisual({
+        this._updateTileVisual('bluetooth', {
             active,
             disabled: false,
             icon: active ? 'bluetooth-active-symbolic' : 'bluetooth-disabled-symbolic',
@@ -1032,7 +1348,33 @@ export class WinOsControlCenter {
             tryOpenSettingsPanel('bluetooth');
             return;
         }
-        const curAirplane = Boolean(unpackVariant(this._rfkillProxy.get_cached_property('BluetoothAirplaneMode')));
+        const cur = Boolean(unpackVariant(this._rfkillProxy.get_cached_property('BluetoothAirplaneMode')));
+        this._setRfkillProperty('BluetoothAirplaneMode', !cur);
+    }
+
+    _syncAirplaneUI() {
+        const hasRadio = this._hasAirplaneHardware();
+        const active = Boolean(unpackVariant(this._rfkillProxy?.get_cached_property('AirplaneMode')));
+        this._updateTileVisual('airplane', {
+            active,
+            disabled: !hasRadio,
+            icon: 'airplane-mode-symbolic',
+            title: 'Modo avión',
+            sub: !hasRadio ? 'Sin radio' : (active ? 'Activado' : 'Desactivado'),
+        });
+    }
+
+    _toggleAirplaneMode() {
+        if (!this._rfkillProxy || !this._rfkillProxy.get_name_owner()) {
+            this.close();
+            tryOpenSettingsPanel('network');
+            return;
+        }
+        const cur = Boolean(unpackVariant(this._rfkillProxy.get_cached_property('AirplaneMode')));
+        this._setRfkillProperty('AirplaneMode', !cur);
+    }
+
+    _setRfkillProperty(propName, boolVal) {
         Gio.DBus.session.call(
             RFKILL_BUS,
             RFKILL_PATH,
@@ -1040,8 +1382,8 @@ export class WinOsControlCenter {
             'Set',
             new GLib.Variant('(ssv)', [
                 RFKILL_IFACE,
-                'BluetoothAirplaneMode',
-                new GLib.Variant('b', !curAirplane),
+                propName,
+                new GLib.Variant('b', boolVal),
             ]),
             null,
             Gio.DBusCallFlags.NONE,
@@ -1050,12 +1392,97 @@ export class WinOsControlCenter {
             (conn, res) => {
                 try {
                     conn.call_finish(res);
-                } catch (e) {
-                    this._logDebug(`No se pudo alternar Bluetooth vía Rfkill: ${e.message}`);
+                } catch (_e) {
+                    // Ignorar.
                 }
             }
         );
     }
+
+    // ---------- Ahorro de batería (power-profiles-daemon) ----------
+
+    _initPowerProfiles() {
+        Gio.DBusProxy.new(
+            Gio.DBus.system,
+            Gio.DBusProxyFlags.DO_NOT_AUTO_START | Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES,
+            null,
+            POWER_PROFILES_BUS,
+            POWER_PROFILES_PATH,
+            POWER_PROFILES_IFACE,
+            this._cancellable,
+            (_src, res) => {
+                if (!this._enabled)
+                    return;
+                try {
+                    this._powerProfilesProxy = Gio.DBusProxy.new_finish(res);
+                    this._powerProfilesChangedId = this._powerProfilesProxy.connect('g-properties-changed', () => {
+                        this._readPowerProfiles();
+                    });
+                    this._readPowerProfiles();
+                } catch (_e) {
+                    this._powerProfilesProxy = null;
+                    this._syncBatterySaverUI();
+                }
+            }
+        );
+    }
+
+    _readPowerProfiles() {
+        if (!this._powerProfilesProxy)
+            return;
+        const active = unpackVariant(this._powerProfilesProxy.get_cached_property('ActiveProfile'));
+        if (typeof active === 'string' && active.length > 0)
+            this._activePowerProfile = active;
+        const profiles = unpackVariant(this._powerProfilesProxy.get_cached_property('Profiles'));
+        if (Array.isArray(profiles)) {
+            this._hasPowerSaver = profiles.some(p => p && p.Profile === 'power-saver');
+        }
+        this._syncBatterySaverUI();
+    }
+
+    _syncBatterySaverUI() {
+        const available = Boolean(this._powerProfilesProxy && this._hasPowerSaver);
+        const active = available && this._activePowerProfile === 'power-saver';
+        this._updateTileVisual('saver', {
+            active,
+            disabled: !available,
+            icon: 'power-profile-power-saver-symbolic',
+            title: 'Ahorro',
+            sub: !available ? 'No disponible' : (active ? 'Activado' : 'Desactivado'),
+        });
+    }
+
+    _toggleBatterySaver() {
+        if (!this._powerProfilesProxy || !this._hasPowerSaver)
+            return;
+        const next = this._activePowerProfile === 'power-saver' ? 'balanced' : 'power-saver';
+        Gio.DBus.system.call(
+            POWER_PROFILES_BUS,
+            POWER_PROFILES_PATH,
+            'org.freedesktop.DBus.Properties',
+            'Set',
+            new GLib.Variant('(ssv)', [
+                POWER_PROFILES_IFACE,
+                'ActiveProfile',
+                new GLib.Variant('s', next),
+            ]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            this._cancellable,
+            (conn, res) => {
+                try {
+                    conn.call_finish(res);
+                    this._activePowerProfile = next;
+                    this._syncBatterySaverUI();
+                } catch (_e) {
+                    // Ignorar.
+                }
+            }
+        );
+    }
+
+    // ---------- Volumen (Gvc.MixerControl) ----------
 
     _initVolume() {
         try {
@@ -1066,7 +1493,7 @@ export class WinOsControlCenter {
             );
             this._attachDefaultSink();
         } catch (e) {
-            this._logDebug(`MixerControl no disponible en Centro de Control: ${e.message}`);
+            this._logDebug(`MixerControl no disponible: ${e.message}`);
         }
     }
 
@@ -1102,10 +1529,10 @@ export class WinOsControlCenter {
     }
 
     _syncVolumeUI() {
-        if (!this._volumeSlider || !this._volumeIcon || !this._volumePctLabel)
+        if (!this._volumeSlider || !this._volumePctLabel || !this._volumeMuteIcon)
             return;
         if (!this._mixer || !this._mixerSink) {
-            this._volumeIcon.icon_name = 'audio-volume-muted-symbolic';
+            this._volumeMuteIcon.icon_name = 'audio-volume-muted-symbolic';
             this._volumePctLabel.text = 'Sin salida';
             this._volumeSlider.reactive = false;
             return;
@@ -1118,14 +1545,9 @@ export class WinOsControlCenter {
 
         this._volumeSlider.reactive = true;
         this._volumePctLabel.text = muted ? 'Silencio' : `${pct} %`;
-        if (muted || ratio <= 0.001)
-            this._volumeIcon.icon_name = 'audio-volume-muted-symbolic';
-        else if (ratio < 0.34)
-            this._volumeIcon.icon_name = 'audio-volume-low-symbolic';
-        else if (ratio < 0.67)
-            this._volumeIcon.icon_name = 'audio-volume-medium-symbolic';
-        else
-            this._volumeIcon.icon_name = 'audio-volume-high-symbolic';
+        this._volumeMuteIcon.icon_name = muted || ratio <= 0.001
+            ? 'audio-volume-muted-symbolic'
+            : (ratio < 0.34 ? 'audio-volume-low-symbolic' : (ratio < 0.67 ? 'audio-volume-medium-symbolic' : 'audio-volume-high-symbolic'));
 
         if (!this._draggingVolume) {
             this._syncingVolume = true;
@@ -1161,19 +1583,21 @@ export class WinOsControlCenter {
         this._mixerSink.change_is_muted(!muted);
     }
 
+    // ---------- Brillo (Main.brightnessManager) ----------
+
     _initBrightness() {
         try {
             this._brightnessManager = Main.brightnessManager ?? null;
             if (this._brightnessManager) {
                 this._brightnessChangedId = this._brightnessManager.connect('changed', () => {
-                    this._syncBrightnessBinding();
+                    this._bindBrightnessScale();
+                    this._onHardwareTopologyChanged();
                 });
             }
-        } catch (e) {
-            this._logDebug(`Main.brightnessManager no disponible: ${e.message}`);
+        } catch (_e) {
             this._brightnessManager = null;
         }
-        this._syncBrightnessBinding();
+        this._bindBrightnessScale();
     }
 
     _detachBrightnessScale() {
@@ -1188,19 +1612,21 @@ export class WinOsControlCenter {
         this._brightnessScaleId = 0;
     }
 
-    _syncBrightnessBinding() {
+    _bindBrightnessScale() {
         this._detachBrightnessScale();
         const scale = this._brightnessManager?.globalScale ?? null;
-        const hideUnavailable = this._settings?.get_boolean('cc-hide-unavailable-hardware') ?? false;
-
-        if (!this._brightnessCard || !this._brightnessSlider || !this._brightnessStatusLabel)
+        if (!scale)
             return;
+        this._brightnessScale = scale;
+        this._brightnessScaleId = scale.connect('notify::value', () => this._syncBrightnessValue());
+    }
 
-        if (!scale) {
-            this._brightnessCard.visible = !hideUnavailable;
-            this._brightnessCard.opacity = 150;
+    _syncBrightnessValue() {
+        if (!this._brightnessSlider || !this._brightnessValueLabel)
+            return;
+        if (!this._brightnessScale) {
             this._brightnessSlider.reactive = false;
-            this._brightnessStatusLabel.text = 'Sin control de brillo';
+            this._brightnessValueLabel.text = 'No disponible';
             this._syncingBrightness = true;
             try {
                 this._brightnessSlider.value = 0.75;
@@ -1209,22 +1635,9 @@ export class WinOsControlCenter {
             }
             return;
         }
-
-        this._brightnessCard.visible = true;
-        this._brightnessCard.opacity = 255;
-        this._brightnessSlider.reactive = true;
-        this._brightnessScale = scale;
-        this._brightnessScaleId = scale.connect('notify::value', () => {
-            this._syncBrightnessValue();
-        });
-        this._syncBrightnessValue();
-    }
-
-    _syncBrightnessValue() {
-        if (!this._brightnessScale || !this._brightnessSlider || !this._brightnessStatusLabel)
-            return;
         const val = clamp(this._brightnessScale.value, 0, 1);
-        this._brightnessStatusLabel.text = `${Math.round(val * 100)} %`;
+        this._brightnessSlider.reactive = true;
+        this._brightnessValueLabel.text = `${Math.round(val * 100)} %`;
         this._syncingBrightness = true;
         try {
             this._brightnessSlider.value = val;
@@ -1233,97 +1646,61 @@ export class WinOsControlCenter {
         }
     }
 
+    // ---------- Multimedia (MPRIS2 compartido) ----------
+
     _initMpris() {
         if (!this._mpris)
             return;
-        this._unsubMpris = this._mpris.subscribe(snap => this._syncMediaUI(snap));
-        this._syncMediaUI(this._mpris.getActivePlayer());
+        this._unsubMpris = this._mpris.subscribe(snap => {
+            this._mediaSnap = snap;
+            this._syncMediaUI(snap);
+        });
+        this._mediaSnap = this._mpris.getActivePlayer();
     }
 
     _syncMediaUI(snap) {
-        if (!this._mediaTitleLabel)
+        const m = this._mediaRefs;
+        if (!m)
             return;
-
         if (!snap) {
-            this._mediaArtIcon.gicon = null;
-            this._mediaArtIcon.icon_name = 'audio-x-generic-symbolic';
-            this._mediaArtIcon.icon_size = 18;
-            this._mediaTitleLabel.text = 'En reproducción';
-            this._mediaArtistLabel.text = 'Sin multimedia activa';
-            this._mediaPlayIcon.icon_name = 'media-playback-start-symbolic';
-            this._mediaPrevBtn.reactive = false;
-            this._mediaPlayBtn.reactive = false;
-            this._mediaNextBtn.reactive = false;
-            this._mediaPrevBtn.opacity = 100;
-            this._mediaPlayBtn.opacity = 120;
-            this._mediaNextBtn.opacity = 100;
+            m.artIcon.gicon = null;
+            m.artIcon.icon_name = 'audio-x-generic-symbolic';
+            m.artIcon.icon_size = 20;
+            m.titleLabel.text = 'En reproducción';
+            m.artistLabel.text = 'Sin multimedia activa';
+            m.playIcon.icon_name = 'media-playback-start-symbolic';
+            m.prevBtn.reactive = false;
+            m.playBtn.reactive = false;
+            m.nextBtn.reactive = false;
+            m.prevBtn.opacity = 100;
+            m.playBtn.opacity = 120;
+            m.nextBtn.opacity = 100;
             return;
         }
-
         if (snap.artFile) {
-            this._mediaArtIcon.gicon = new Gio.FileIcon({file: snap.artFile});
-            this._mediaArtIcon.icon_size = 36;
+            m.artIcon.gicon = new Gio.FileIcon({file: snap.artFile});
+            m.artIcon.icon_size = 40;
         } else {
-            this._mediaArtIcon.gicon = null;
-            this._mediaArtIcon.icon_name = 'audio-x-generic-symbolic';
-            this._mediaArtIcon.icon_size = 18;
+            m.artIcon.gicon = null;
+            m.artIcon.icon_name = 'audio-x-generic-symbolic';
+            m.artIcon.icon_size = 20;
         }
-
-        this._mediaTitleLabel.text = snap.title || snap.identity;
-        this._mediaArtistLabel.text = snap.artist || snap.identity;
-        this._mediaPlayIcon.icon_name = snap.isPlaying
-            ? 'media-playback-pause-symbolic'
-            : 'media-playback-start-symbolic';
-
-        this._mediaPrevBtn.reactive = snap.canGoPrevious;
-        this._mediaPlayBtn.reactive = snap.canPlay || snap.canPause;
-        this._mediaNextBtn.reactive = snap.canGoNext;
-        this._mediaPrevBtn.opacity = snap.canGoPrevious ? 255 : 100;
-        this._mediaPlayBtn.opacity = 255;
-        this._mediaNextBtn.opacity = snap.canGoNext ? 255 : 100;
+        m.titleLabel.text = snap.title || snap.identity;
+        m.artistLabel.text = snap.artist || snap.identity;
+        m.playIcon.icon_name = snap.isPlaying ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
+        m.prevBtn.reactive = snap.canGoPrevious;
+        m.playBtn.reactive = snap.canPlay || snap.canPause;
+        m.nextBtn.reactive = snap.canGoNext;
+        m.prevBtn.opacity = snap.canGoPrevious ? 255 : 100;
+        m.playBtn.opacity = 255;
+        m.nextBtn.opacity = snap.canGoNext ? 255 : 100;
     }
 
-    _initSystemActions() {
-        try {
-            this._systemActions = SystemActions.getDefault();
-            this._syncSystemActionsUI();
-        } catch (e) {
-            this._logDebug(`SystemActions no disponible: ${e.message}`);
-        }
-    }
+    // ---------- Ciclo de apertura, cierre y configuración ----------
 
-    _syncSystemActionsUI() {
-        if (!this._systemActions)
-            return;
-        const setCap = (id, allowed) => {
-            const btn = this._powerButtons[id];
-            if (!btn)
-                return;
-            btn.reactive = Boolean(allowed);
-            btn.opacity = allowed ? 255 : 110;
-        };
-        setCap('lock', this._systemActions.canLockScreen);
-        setCap('logout', this._systemActions.canLogout);
-        setCap('restart', this._systemActions.canRestart);
-        setCap('poweroff', this._systemActions.canPowerOff);
-    }
-
-    _runSystemAction(id) {
-        if (!this._systemActions)
-            return;
-        this.close();
-        try {
-            if (id === 'lock')
-                this._systemActions.activateLockScreen();
-            else if (id === 'logout')
-                this._systemActions.activateLogout();
-            else if (id === 'restart')
-                this._systemActions.activateRestart();
-            else if (id === 'poweroff')
-                this._systemActions.activatePowerOff();
-        } catch (e) {
-            this._logDebug(`Error al ejecutar acción de sesión (${id}): ${e.message}`);
-        }
+    _onHardwareTopologyChanged() {
+        if (this._isOpen)
+            this._rebuildAndLayout();
     }
 
     _connectShellSignals() {
@@ -1335,7 +1712,7 @@ export class WinOsControlCenter {
             obj: Main.layoutManager,
             id: Main.layoutManager.connect('monitors-changed', () => {
                 if (this._isOpen)
-                    this._layoutPanel();
+                    this._rebuildAndLayout();
             }),
         });
     }
@@ -1358,47 +1735,12 @@ export class WinOsControlCenter {
     applySettings() {
         if (!this._enabled || !this._settings)
             return;
-
         if (!this._settings.get_boolean('control-center-enabled')) {
             this.close();
             return;
         }
-
-        const styleMode = this._settings.get_string('glass-style-mode') || 'clear';
-        const opacityPct = this._settings.get_int('glass-opacity');
-        const liveBlurWanted = this._settings.get_boolean('glass-live-blur');
-        const blurStrength = this._settings.get_int('glass-blur-strength');
-        const rimEnabled = this._settings.get_boolean('glass-rim-enabled');
-
-        const blurActive = this._blurBackdrop
-            ? this._blurBackdrop.configure({
-                enabled: liveBlurWanted,
-                blurRadius: blurStrength,
-                brightness: styleMode === 'default' ? 0.94 : 1.0,
-                cornerRadius: CONTROL_CENTER.cardRadius,
-            })
-            : false;
-
-        const css = buildGlassSurfaceStyle({
-            variant: 'controlCenter',
-            styleMode,
-            opacityPct,
-            radius: CONTROL_CENTER.cardRadius,
-            liveBlurActive: blurActive,
-            rimEnabled,
-        });
-        this._panel?.set_style(`${css} ${fontFamilyCss()}`);
-        this._rim?.configure({
-            radius: CONTROL_CENTER.cardRadius,
-            opacity: CONTROL_CENTER.rimSoft,
-            enabled: rimEnabled,
-        });
-
-        this._syncGlassModeUI();
-        this._syncBluetoothUI();
-        this._syncBrightnessBinding();
         if (this._isOpen)
-            this._layoutPanel();
+            this._rebuildAndLayout();
     }
 
     toggle() {
@@ -1410,73 +1752,32 @@ export class WinOsControlCenter {
             this.open();
     }
 
-    _layoutPanel() {
-        const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || !this._panel || !this._shellContainer)
-            return;
-
-        const topbarEnabled = this._settings?.get_boolean('topbar-enabled') ?? true;
-        const topbarH = topbarEnabled
-            ? clamp(this._settings.get_int('topbar-height'), TOPBAR.minHeight, TOPBAR.maxHeight)
-            : TOPBAR.baseHeight;
-        const dockReserve = this._settings?.get_boolean('dock-enabled') ? 80 : 16;
-
-        // 292 px de rejilla interior (4 × 64 + 3 × 12) + 24 px de padding horizontal = 316 px.
-        const panelW = Math.min(CONTROL_CENTER.width + 24, monitor.width - 20);
-        const [, natH] = this._grid.get_preferred_height(panelW - 24);
-        const maxH = Math.max(240, monitor.height - topbarH - dockReserve - 16);
-        const panelH = clamp(Math.round(natH + 24), 240, maxH);
-
-        const x = monitor.x + monitor.width - panelW - CONTROL_CENTER.marginRight;
-        const y = monitor.y + topbarH + CONTROL_CENTER.marginTop;
-
-        this._backdrop.set_position(monitor.x, monitor.y);
-        this._backdrop.set_size(monitor.width, monitor.height);
-
-        this._panel.set_size(panelW, panelH);
-        this._shellContainer.set_position(x, y);
-        this._shellContainer.set_size(panelW, panelH);
-        this._blurBackdrop?.syncBounds(0, 0, panelW, panelH, x, y, CONTROL_CENTER.cardRadius);
-        this._rim?.queue_repaint();
-    }
-
     open() {
         if (!this._enabled || !this._settings?.get_boolean('control-center-enabled') || Main.overview.visible)
             return;
 
         this._callbacks.closeIsland?.();
         this._callbacks.closeCalendar?.();
-        this._syncNetworkUI();
-        this._syncBluetoothUI();
-        this._syncDarkModeUI();
-        this._syncDndUI();
-        this._syncNightLightUI();
-        this._syncGlassModeUI();
-        this._syncVolumeUI();
-        this._syncBrightnessBinding();
-        this._syncSystemActionsUI();
-        this._syncMediaUI(this._mpris?.getActivePlayer() ?? null);
+        this._editMode = false;
         this._setMediaPolling(true);
-
-        this.applySettings();
-        this._layoutPanel();
+        this._rebuildAndLayout();
 
         Main.uiGroup.set_child_above_sibling(this._backdrop, null);
         this._backdrop.show();
-        Main.uiGroup.set_child_above_sibling(this._shellContainer, this._backdrop);
+        Main.uiGroup.set_child_above_sibling(this._stage, this._backdrop);
 
         const reduceMotion = this._settings.get_boolean('reduce-motion');
-        this._shellContainer.remove_all_transitions();
-        this._shellContainer.set_pivot_point(0.95, 0.0);
+        this._stage.remove_all_transitions();
+        this._stage.set_pivot_point(0.95, 0.0);
         if (reduceMotion) {
-            this._shellContainer.opacity = 255;
-            this._shellContainer.set_scale(1.0, 1.0);
-            this._shellContainer.show();
+            this._stage.opacity = 255;
+            this._stage.set_scale(1.0, 1.0);
+            this._stage.show();
         } else {
-            this._shellContainer.opacity = 0;
-            this._shellContainer.set_scale(DURATIONS.popFrom, DURATIONS.popFrom);
-            this._shellContainer.show();
-            this._shellContainer.ease({
+            this._stage.opacity = 0;
+            this._stage.set_scale(DURATIONS.popFrom, DURATIONS.popFrom);
+            this._stage.show();
+            this._stage.ease({
                 opacity: 255,
                 scale_x: 1.0,
                 scale_y: 1.0,
@@ -1486,22 +1787,23 @@ export class WinOsControlCenter {
         }
 
         this._isOpen = true;
-        this._panel?.grab_key_focus();
+        this._stage?.grab_key_focus();
     }
 
     close() {
         if (!this._isOpen)
             return;
         this._isOpen = false;
+        this._editMode = false;
         this._setMediaPolling(false);
         this._backdrop?.hide();
 
-        if (!this._shellContainer)
+        if (!this._stage)
             return;
-        this._shellContainer.remove_all_transitions();
-        this._shellContainer.hide();
-        this._shellContainer.opacity = 255;
-        this._shellContainer.set_scale(1.0, 1.0);
+        this._stage.remove_all_transitions();
+        this._stage.hide();
+        this._stage.opacity = 255;
+        this._stage.set_scale(1.0, 1.0);
     }
 
     _setMediaPolling(active) {
@@ -1578,6 +1880,12 @@ export class WinOsControlCenter {
         }
         this._rfkillProxy = null;
 
+        if (this._powerProfilesProxy && this._powerProfilesChangedId) {
+            this._powerProfilesProxy.disconnect(this._powerProfilesChangedId);
+            this._powerProfilesChangedId = 0;
+        }
+        this._powerProfilesProxy = null;
+
         this._detachDefaultSink();
         if (this._mixer) {
             for (const id of this._mixerSignals) {
@@ -1613,17 +1921,15 @@ export class WinOsControlCenter {
         }
         this._signals = [];
 
-        if (this._blurBackdrop) {
-            this._blurBackdrop.destroy();
-            this._blurBackdrop = null;
+        this._clearFloatingCards();
+
+        if (this._stage) {
+            if (this._stage.get_parent() === Main.uiGroup)
+                Main.uiGroup.remove_child(this._stage);
+            this._stage.destroy();
+            this._stage = null;
         }
 
-        if (this._shellContainer) {
-            if (this._shellContainer.get_parent() === Main.uiGroup)
-                Main.uiGroup.remove_child(this._shellContainer);
-            this._shellContainer.destroy();
-            this._shellContainer = null;
-        }
         if (this._backdrop) {
             if (this._backdrop.get_parent() === Main.uiGroup)
                 Main.uiGroup.remove_child(this._backdrop);
@@ -1631,28 +1937,6 @@ export class WinOsControlCenter {
             this._backdrop = null;
         }
 
-        this._rim = null;
-        this._panel = null;
-        this._scrollView = null;
-        this._grid = null;
-        this._wifiTile = null;
-        this._btTile = null;
-        this._darkTile = null;
-        this._dndTile = null;
-        this._nightTile = null;
-        this._glassTile = null;
-        this._brightnessCard = null;
-        this._brightnessSlider = null;
-        this._brightnessStatusLabel = null;
-        this._volumeIcon = null;
-        this._volumeSlider = null;
-        this._volumePctLabel = null;
-        this._mediaArtIcon = null;
-        this._mediaTitleLabel = null;
-        this._mediaArtistLabel = null;
-        this._blurChipBtn = null;
-        this._powerButtons = {};
-        this._systemActions = null;
         this._mpris = null;
         this._callbacks = null;
         this._settings = null;

@@ -138,7 +138,7 @@ export const TOPBAR_CATEGORIES = Object.freeze([
             Object.freeze({id: 'cc:timer', label: 'Temporizador', icon: 'alarm-symbolic'}),
             Object.freeze({id: 'cc:quicknote', label: 'Nota rápida', icon: 'document-edit-symbolic'}),
             Object.freeze({id: 'cc:stage', label: 'Organizador / Ventanas', icon: 'view-grid-symbolic'}),
-            Object.freeze({id: 'cc:widgets', label: 'Widgets + Barra (Fase 3)', icon: 'application-x-addon-symbolic'}),
+            Object.freeze({id: 'cc:widgets', label: 'Widgets + Barra', icon: 'application-x-addon-symbolic'}),
         ]),
     }),
     Object.freeze({

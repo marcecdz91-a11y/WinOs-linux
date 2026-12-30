@@ -197,17 +197,32 @@ export const ISLAND = Object.freeze({
 });
 
 export const CONTROL_CENTER = Object.freeze({
-    cols: 4,
+    cols: 2,
     unit: 64,
     gap: 12,
     width: 304,
-    cardRadius: 26,
-    tileRadius: 28,
-    sliderHeight: 62,
-    mediaHeight: 96,
-    powerRowHeight: 46,
-    marginTop: 8,
-    marginRight: 12,
+    tileHeight: 58,
+    tileRadius: 29,
+    cardRadius: 28,
+    sliderHeight: 68,
+    mediaHeight: 74,
+    editChipWidth: 164,
+    editChipHeight: 32,
+    marginTop: 10,
+    marginRight: 14,
+    rimSoft: 0.44,
+});
+
+export const WIDGETS = Object.freeze({
+    small: 136,
+    wide: 286,
+    gap: 14,
+    step: 75,
+    radius: 18,
+    panelRadius: 28,
+    pad: 14,
+    marginTop: 14,
+    marginSide: 20,
     rimSoft: 0.42,
 });
 
@@ -267,6 +282,14 @@ export const GLASS_SURFACES = Object.freeze({
         defaultBlurRgb: [26, 28, 34],
         defaultBlurAlpha: 0.56,
         defaultFallbackAlpha: 0.90,
+    }),
+    widget: Object.freeze({
+        clearBlurRgb: [16, 20, 28],
+        clearBlurAlpha: 0.18,
+        clearFallbackAlpha: 0.66,
+        defaultBlurRgb: [18, 20, 26],
+        defaultBlurAlpha: 0.66,
+        defaultFallbackAlpha: 0.88,
     }),
 });
 

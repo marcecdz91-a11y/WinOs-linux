@@ -352,6 +352,7 @@ export class RoundedBlurBackdrop {
         this.actor.add_child(this._inner);
 
         this._clone = null;
+        this._cloneSource = null;
         this._cornerEffect = null;
         this._active = false;
         this._blurRadius = 18;
@@ -361,7 +362,7 @@ export class RoundedBlurBackdrop {
         this.lastError = null;
     }
 
-    configure({enabled = true, blurRadius = 18, brightness = 1.0, cornerRadius = 16}) {
+    configure({enabled = true, blurRadius = 18, brightness = 1.0, cornerRadius = 16, sourceActor = null}) {
         const safeBlur = clamp(Math.round(blurRadius), 0, 40);
         const safeBright = clamp(brightness, 0.5, 1.0);
         const safeCorner = Math.max(0, cornerRadius);
@@ -381,10 +382,16 @@ export class RoundedBlurBackdrop {
                 return false;
             }
 
-            const source = global.window_group ?? Main.layoutManager?._backgroundGroup ?? null;
+            const source = sourceActor ?? global.window_group ?? Main.layoutManager?._backgroundGroup ?? null;
             if (!source) {
                 this._deactivate();
                 return false;
+            }
+
+            if (this._clone && this._cloneSource !== source) {
+                this._clone.destroy();
+                this._clone = null;
+                this._cloneSource = null;
             }
 
             if (!this._clone) {
@@ -392,6 +399,7 @@ export class RoundedBlurBackdrop {
                     source,
                     reactive: false,
                 });
+                this._cloneSource = source;
                 this._inner.add_child(this._clone);
             }
 
@@ -484,6 +492,7 @@ export class RoundedBlurBackdrop {
             this._clone.destroy();
             this._clone = null;
         }
+        this._cloneSource = null;
         if (this.actor)
             this.actor.visible = false;
     }

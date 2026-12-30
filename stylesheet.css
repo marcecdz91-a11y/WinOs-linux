@@ -726,88 +726,51 @@
     color: rgba(226, 234, 246, 0.76);
 }
 
-/* ---------- Centro de Control Liquid Glass (Fase 2) ---------- */
+/* ---------- Centro de Control flotante Liquid Glass (Fase 3) ---------- */
 .winos-cc-backdrop {
     background-color: rgba(0, 0, 0, 0.0);
 }
 
-.winos-cc-panel {
-    padding: 12px;
+.winos-cc-stage {
+    background-color: transparent;
     color: rgba(255, 255, 255, 0.96);
 }
 
-.winos-cc-scroll {
-    padding: 0;
-}
-
-.winos-cc-grid {
-    spacing: 9px;
-}
-
-.winos-cc-row {
-    spacing: 9px;
-}
-
-.winos-cc-tile {
-    background-gradient-direction: vertical;
-    background-gradient-start: rgba(255, 255, 255, 0.11);
-    background-gradient-end: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 26px;
-    padding: 0 9px;
+.winos-cc-capsule {
+    padding: 0 11px;
     transition-duration: 140ms;
 }
 
-.winos-cc-tile:hover {
-    background-gradient-start: rgba(255, 255, 255, 0.18);
-    background-gradient-end: rgba(255, 255, 255, 0.10);
-    border-color: rgba(255, 255, 255, 0.26);
+.winos-cc-capsule:hover {
+    border-color: rgba(255, 255, 255, 0.34);
 }
 
-.winos-cc-tile-active {
-    background-gradient-start: rgba(255, 255, 255, 0.18);
-    background-gradient-end: rgba(255, 255, 255, 0.10);
-    border-color: rgba(255, 255, 255, 0.24);
+.winos-cc-capsule-inner {
+    spacing: 9px;
 }
 
-.winos-cc-tile-white {
-    background-gradient-direction: vertical;
-    background-gradient-start: rgba(248, 250, 255, 0.95);
-    background-gradient-end: rgba(235, 239, 248, 0.90);
-    border: 1px solid rgba(255, 255, 255, 0.88);
-}
-
-.winos-cc-tile-white:hover {
-    background-gradient-start: rgba(255, 255, 255, 0.98);
-    background-gradient-end: rgba(242, 245, 252, 0.94);
-}
-
-.winos-cc-tile-white .winos-cc-tile-title {
+.winos-cc-capsule-white .winos-cc-tile-title {
     color: rgba(18, 20, 26, 0.96);
 }
 
-.winos-cc-tile-white .winos-cc-tile-sub {
+.winos-cc-capsule-white .winos-cc-tile-sub {
     color: rgba(48, 54, 66, 0.78);
-}
-
-.winos-cc-tile-inner {
-    spacing: 7px;
 }
 
 .winos-cc-tile-badge {
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .winos-cc-badge-active {
     background-color: rgba(10, 132, 255, 0.96);
-    border-color: rgba(122, 206, 255, 0.45);
+    border-color: rgba(122, 206, 255, 0.48);
 }
 
 .winos-cc-badge-dark {
-    background-color: rgba(24, 28, 36, 0.92);
-    border-color: rgba(24, 28, 36, 0.24);
+    background-color: rgba(22, 26, 34, 0.92);
+    border-color: rgba(22, 26, 34, 0.24);
 }
 
 .winos-cc-tile-icon {
@@ -819,24 +782,19 @@
 }
 
 .winos-cc-tile-title {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.97);
 }
 
 .winos-cc-tile-sub {
-    font-size: 10px;
+    font-size: 10.5px;
     font-weight: 400;
-    color: rgba(230, 238, 250, 0.78);
+    color: rgba(232, 240, 252, 0.78);
 }
 
-.winos-cc-card {
-    background-gradient-direction: vertical;
-    background-gradient-start: rgba(255, 255, 255, 0.10);
-    background-gradient-end: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 20px;
-    padding: 8px 12px;
+.winos-cc-slider-capsule {
+    padding: 9px 14px 10px 14px;
     spacing: 5px;
 }
 
@@ -847,7 +805,7 @@
 .winos-cc-card-title {
     font-size: 12px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.95);
+    color: rgba(255, 255, 255, 0.96);
 }
 
 .winos-cc-card-value {
@@ -860,33 +818,39 @@
     spacing: 8px;
 }
 
-.winos-cc-icon-btn {
-    width: 26px;
-    height: 26px;
+.winos-cc-slider-icon {
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.winos-cc-slider-icon-dim {
+    color: rgba(232, 240, 252, 0.74);
+}
+
+.winos-cc-sound-output-btn {
+    width: 28px;
+    height: 28px;
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.10);
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     transition-duration: 120ms;
 }
 
-.winos-cc-icon-btn:hover {
-    background-color: rgba(255, 255, 255, 0.22);
-}
-
-.winos-cc-slider-icon {
-    color: rgba(255, 255, 255, 0.94);
+.winos-cc-sound-output-btn:hover {
+    background-color: rgba(255, 255, 255, 0.26);
 }
 
 .winos-cc-slider {
     color: rgba(255, 255, 255, 0.98);
     -barlevel-height: 5px;
-    -barlevel-background-color: rgba(255, 255, 255, 0.20);
-    -barlevel-active-background-color: rgba(255, 255, 255, 0.95);
+    -barlevel-background-color: rgba(255, 255, 255, 0.22);
+    -barlevel-active-background-color: rgba(255, 255, 255, 0.96);
     -barlevel-overdrive-color: rgba(255, 69, 58, 0.92);
     -slider-handle-radius: 7px;
 }
 
-.winos-cc-media-card {
-    spacing: 9px;
+.winos-cc-media-capsule {
+    padding: 12px 14px;
+    spacing: 10px;
 }
 
 .winos-cc-media-meta {
@@ -894,83 +858,128 @@
 }
 
 .winos-cc-media-btns {
-    spacing: 3px;
+    spacing: 4px;
 }
 
 .winos-cc-media-btn {
     width: 26px;
     height: 26px;
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.10);
     transition-duration: 120ms;
 }
 
 .winos-cc-media-btn:hover {
-    background-color: rgba(255, 255, 255, 0.20);
+    background-color: rgba(255, 255, 255, 0.22);
 }
 
 .winos-cc-media-play-btn {
     width: 30px;
     height: 30px;
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.20);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background-color: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.24);
     transition-duration: 120ms;
 }
 
 .winos-cc-media-play-btn:hover {
-    background-color: rgba(255, 255, 255, 0.30);
+    background-color: rgba(255, 255, 255, 0.32);
 }
 
-.winos-cc-footer-row {
-    spacing: 10px;
-}
-
-.winos-cc-chip-btn {
-    border-radius: 999px;
-    padding: 6px 12px;
-    font-size: 11.5px;
+.winos-cc-edit-chip {
+    font-size: 12px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.94);
-    background-color: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.95);
     transition-duration: 120ms;
 }
 
-.winos-cc-chip-btn:hover {
-    background-color: rgba(255, 255, 255, 0.22);
+.winos-cc-edit-chip:hover {
+    border-color: rgba(255, 255, 255, 0.36);
 }
 
-.winos-cc-chip-active {
-    background-color: rgba(10, 132, 255, 0.34);
-    border-color: rgba(122, 206, 255, 0.45);
+.winos-cc-edit-done {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 1.0);
+    background-color: rgba(10, 132, 255, 0.88);
+    border-radius: 999px;
 }
 
-.winos-cc-power-row {
+.winos-cc-editor-panel {
+    padding: 12px 12px 10px 12px;
     spacing: 8px;
 }
 
-.winos-cc-power-btn {
-    border-radius: 16px;
-    padding: 7px 4px;
-    background-color: rgba(255, 255, 255, 0.10);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    transition-duration: 120ms;
+.winos-cc-editor-header {
+    padding: 0 4px;
+    spacing: 8px;
 }
 
-.winos-cc-power-btn:hover {
-    background-color: rgba(255, 255, 255, 0.20);
-    border-color: rgba(255, 255, 255, 0.26);
+.winos-cc-editor-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.97);
 }
 
-.winos-cc-power-btn-inner {
-    spacing: 3px;
+.winos-cc-editor-small-btn {
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(242, 246, 255, 0.92);
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.winos-cc-power-label {
-    font-size: 10px;
+.winos-cc-editor-small-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.winos-cc-editor-scroll {
+    padding: 0;
+}
+
+.winos-cc-editor-list {
+    spacing: 4px;
+}
+
+.winos-cc-editor-row {
+    border-radius: 11px;
+    padding: 6px 10px;
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition-duration: 100ms;
+}
+
+.winos-cc-editor-row:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.winos-cc-editor-row-on {
+    background-color: rgba(10, 132, 255, 0.22);
+    border-color: rgba(122, 206, 255, 0.34);
+}
+
+.winos-cc-editor-row-inner {
+    spacing: 9px;
+}
+
+.winos-cc-editor-row-label {
+    font-size: 12px;
     font-weight: 500;
-    color: rgba(238, 244, 255, 0.88);
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-cc-editor-check-on {
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(122, 206, 255, 0.98);
+}
+
+.winos-cc-editor-check-off {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(226, 234, 248, 0.56);
 }
 
 /* ---------- Calendario compacto Liquid Glass (Fase 2) ---------- */
@@ -1080,4 +1089,206 @@
 .winos-cal-footer-accent {
     background-color: rgba(10, 132, 255, 0.34);
     border-color: rgba(122, 206, 255, 0.45);
+}
+
+/* ---------- Widgets compactos de escritorio Liquid Glass (Fase 3) ---------- */
+.winos-widgets-layer {
+    background-color: transparent;
+}
+
+.winos-widget-host {
+    background-color: transparent;
+}
+
+.winos-widget-card {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-widget-note-box {
+    padding: 12px 14px;
+    spacing: 6px;
+}
+
+.winos-widget-note-header {
+    spacing: 6px;
+}
+
+.winos-widget-note-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: rgba(255, 214, 10, 0.96);
+}
+
+.winos-widget-note-edit-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.winos-widget-note-edit-btn:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+.winos-widget-note-edit-icon {
+    color: rgba(255, 255, 255, 0.90);
+}
+
+.winos-widget-note-body {
+    font-size: 12px;
+    font-weight: 400;
+    color: rgba(244, 248, 255, 0.90);
+}
+
+.winos-widget-note-editor {
+    padding: 16px;
+    spacing: 10px;
+}
+
+.winos-widget-media-box {
+    padding: 12px 14px;
+    spacing: 10px;
+}
+
+.winos-widget-media-col {
+    spacing: 4px;
+}
+
+.winos-widget-media-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.97);
+}
+
+.winos-widget-media-artist {
+    font-size: 11px;
+    font-weight: 400;
+    color: rgba(228, 236, 248, 0.78);
+}
+
+.winos-widget-media-btns {
+    spacing: 5px;
+    padding-top: 4px;
+}
+
+.winos-widget-edit-backdrop {
+    background-color: rgba(8, 12, 20, 0.22);
+}
+
+.winos-widget-edit-remove {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background-color: rgba(255, 69, 58, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    font-size: 13px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 1.0);
+}
+
+.winos-widget-edit-remove:hover {
+    background-color: rgba(255, 92, 82, 1.0);
+}
+
+.winos-widget-edit-size {
+    min-width: 36px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background-color: rgba(16, 20, 28, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    font-size: 10px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.winos-widget-edit-size:hover {
+    background-color: rgba(10, 132, 255, 0.90);
+}
+
+.winos-widget-toolbar {
+    padding: 0 10px;
+    spacing: 8px;
+}
+
+.winos-widget-toolbar-row {
+    spacing: 8px;
+}
+
+.winos-widget-toolbar-btn {
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    transition-duration: 120ms;
+}
+
+.winos-widget-toolbar-btn:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+.winos-widget-toolbar-done {
+    border-radius: 999px;
+    padding: 5px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 1.0);
+    background-color: rgba(10, 132, 255, 0.94);
+    border: 1px solid rgba(122, 206, 255, 0.45);
+}
+
+.winos-widget-toolbar-done:hover {
+    background-color: rgba(34, 150, 255, 0.98);
+}
+
+.winos-widget-gallery {
+    padding: 14px 16px;
+    spacing: 10px;
+}
+
+.winos-widget-gallery-header {
+    spacing: 8px;
+}
+
+.winos-widget-gallery-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.98);
+}
+
+.winos-widget-gallery-list {
+    spacing: 7px;
+}
+
+.winos-widget-gallery-item {
+    border-radius: 14px;
+    padding: 9px 11px;
+    spacing: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.winos-widget-gallery-meta {
+    spacing: 2px;
+}
+
+.winos-widget-gallery-sizes {
+    spacing: 5px;
+}
+
+.winos-widget-gallery-add-btn {
+    border-radius: 999px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.96);
+    background-color: rgba(10, 132, 255, 0.78);
+    border: 1px solid rgba(122, 206, 255, 0.36);
+}
+
+.winos-widget-gallery-add-btn:hover {
+    background-color: rgba(10, 132, 255, 0.96);
 }

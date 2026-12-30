@@ -251,7 +251,13 @@
     <key name="cc-hide-unavailable-hardware" type="b">
       <default>true</default>
       <summary>Ocultar controles sin hardware disponible</summary>
-      <description>Oculta por defecto Bluetooth o Brillo en el Centro de Control cuando el equipo o VM no dispone de ese hardware.</description>
+      <description>Oculta por defecto Bluetooth, Modo avión o Brillo en el Centro de Control cuando el equipo o VM no dispone de ese hardware.</description>
+    </key>
+
+    <key name="cc-enabled-controls" type="as">
+      <default>['wifi', 'bluetooth', 'dark', 'airplane', 'dnd', 'nightlight', 'saver', 'settings', 'display', 'sound']</default>
+      <summary>Controles visibles en el Centro de Control</summary>
+      <description>Lista sincronizada en vivo entre «Editar controles» del Centro de Control flotante y las preferencias.</description>
     </key>
 
     <key name="toggle-control-center" type="as">
@@ -264,19 +270,48 @@
     <key name="widgets-enabled" type="b">
       <default>true</default>
       <summary>Activar widgets compactos</summary>
-      <description>Habilita el sistema de widgets compactos translúcidos.</description>
+      <description>Habilita los widgets compactos Liquid Glass sobre la capa de escritorio.</description>
+    </key>
+
+    <key name="widgets-hidden" type="b">
+      <default>false</default>
+      <summary>Ocultar temporalmente los widgets</summary>
+      <description>Oculta los widgets del escritorio sin perder su distribución guardada.</description>
+    </key>
+
+    <key name="widgets-layout" type="s">
+      <default>''</default>
+      <summary>Distribución guardada de widgets</summary>
+      <description>JSON local con las posiciones, tipos y tamaños de los widgets activos en el escritorio.</description>
     </key>
 
     <key name="widget-clock-enabled" type="b">
       <default>true</default>
-      <summary>Widget de reloj y fecha</summary>
-      <description>Muestra un widget compacto de reloj y calendario.</description>
+      <summary>Widget de reloj de 60 marcas</summary>
+      <description>Permite mostrar el widget de reloj estilo Apple de 60 marcas perimetrales.</description>
+    </key>
+
+    <key name="widget-clock-24h" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="24h"/>
+        <choice value="12h"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>Formato horario del reloj de 60 marcas</summary>
+      <description>Elige entre el formato del sistema, 24 horas o 12 horas (AM/PM).</description>
     </key>
 
     <key name="widget-system-enabled" type="b">
-      <default>false</default>
-      <summary>Widget de sistema</summary>
-      <description>Muestra métricas locales básicas de CPU y memoria RAM.</description>
+      <default>true</default>
+      <summary>Widget de sistema y batería</summary>
+      <description>Muestra anillos locales de CPU, memoria RAM y nivel de batería sin servicios externos.</description>
+    </key>
+
+    <key name="widget-quick-note-text" type="s">
+      <default>''</default>
+      <summary>Texto del widget Nota rápida</summary>
+      <description>Anotación guardada localmente en GSettings sin telemetría ni sincronización en red.</description>
     </key>
 
     <!-- Apariencia (Liquid Glass) -->
